@@ -157,6 +157,26 @@ export async function billAfterStayEnds(
   return results;
 }
 
+/**
+ * After a stay is edited or deleted: refresh the bills already made for these months.
+ * Paid bills are left alone; months with no bill yet are not billed early.
+ */
+export async function rebillMonths(parentId: string, months: string[]): Promise<GenerateResult[]> {
+  const unique = [...new Set(months)];
+  if (unique.length === 0) return [];
+  const { data, error } = await supabase
+    .from("bills")
+    .select("month, status")
+    .eq("parent_id", parentId)
+    .in("month", unique);
+  if (error) return [{ ok: false, reason: error.message }];
+  const results: GenerateResult[] = [];
+  for (const b of (data ?? []) as Pick<Bill, "month" | "status">[]) {
+    results.push(await generateBill(parentId, b.month));
+  }
+  return results;
+}
+
 function numericRate(r: Rate): Rate {
   const n = (v: number | null) => (v == null ? null : Number(v));
   return {

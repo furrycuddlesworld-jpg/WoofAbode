@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { StayStatusPill } from "@/components/app/BoardingPanel";
 import { EmptyState, Field, PageHeader } from "@/components/app/Common";
+import { EditStay } from "@/components/app/EditStay";
 import { StayActions } from "@/components/app/StayActions";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -425,114 +426,8 @@ function StayRowCard({ stay, dog }: { stay: StayRow; dog: Dog | undefined }) {
           </Button>
         ) : null}
       </div>
-      <EditStay stay={stay} open={editing} onOpenChange={setEditing} />
+      <EditStay stay={stay} parentId={dog?.owner_id} open={editing} onOpenChange={setEditing} />
     </div>
-  );
-}
-
-/** Edit tentative dates, or the actual start/end once a stay has started. */
-function EditStay({
-  stay,
-  open,
-  onOpenChange,
-}: {
-  stay: StayRow;
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-}) {
-  const queryClient = useQueryClient();
-  const toLocal = (ts: string | null) => {
-    if (!ts) return "";
-    const d = new Date(ts);
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  };
-  const [plannedStart, setPlannedStart] = useState(stay.planned_start);
-  const [plannedEnd, setPlannedEnd] = useState(stay.planned_end);
-  const [actualStart, setActualStart] = useState(toLocal(stay.actual_start));
-  const [actualEnd, setActualEnd] = useState(toLocal(stay.actual_end));
-  const [notes, setNotes] = useState(stay.notes ?? "");
-  const [override, setOverride] = useState(stay.night_rate_override == null ? "" : String(stay.night_rate_override));
-  const [reason, setReason] = useState(stay.override_reason ?? "");
-
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    const { error } = await supabase
-      .from("stays")
-      .update({
-        planned_start: plannedStart,
-        planned_end: plannedEnd,
-        actual_start: actualStart ? new Date(actualStart).toISOString() : null,
-        actual_end: actualEnd ? new Date(actualEnd).toISOString() : null,
-        notes: notes || null,
-        night_rate_override: override === "" ? null : Number(override),
-        override_reason: reason || null,
-      })
-      .eq("id", stay.id);
-    if (error) return void toast.error(error.message);
-    toast.success("Stay updated. Recalculate the bill if one was already made.");
-    queryClient.invalidateQueries({ queryKey: ["stays"] });
-    onOpenChange(false);
-    queryClient.invalidateQueries({ queryKey: ["revenue"] });
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Edit stay</DialogTitle>
-        </DialogHeader>
-        <form onSubmit={save} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Special night rate (optional)">
-              <Input aria-label="Special night rate" type="number" min="0" step="0.01" value={override} onChange={e => setOverride(e.target.value)} />
-            </Field>
-            <Field label="Reason for special rate">
-              <Input value={reason} onChange={e => setReason(e.target.value)} />
-            </Field>
-            <Field label="Tentative start">
-              <Input
-                type="date"
-                value={plannedStart}
-                onChange={(e) => setPlannedStart(e.target.value)}
-              />
-            </Field>
-            <Field label="Tentative end">
-              <Input
-                type="date"
-                min={plannedStart}
-                value={plannedEnd}
-                onChange={(e) => setPlannedEnd(e.target.value)}
-              />
-            </Field>
-            {stay.status !== "scheduled" ? (
-              <>
-                <Field label="Actual start">
-                  <Input
-                    type="datetime-local"
-                    value={actualStart}
-                    onChange={(e) => setActualStart(e.target.value)}
-                  />
-                </Field>
-                <Field label="Actual end">
-                  <Input
-                    type="datetime-local"
-                    value={actualEnd}
-                    onChange={(e) => setActualEnd(e.target.value)}
-                  />
-                </Field>
-              </>
-            ) : null}
-          </div>
-          <Field label="Notes">
-            <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </Field>
-          <Button type="submit" className="w-full">
-            Save
-          </Button>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }
 
