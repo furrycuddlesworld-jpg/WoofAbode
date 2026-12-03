@@ -15,6 +15,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -63,6 +64,10 @@ export function EditStay({
     stay.night_rate_override == null ? "" : String(stay.night_rate_override),
   );
   const [reason, setReason] = useState(stay.override_reason ?? "");
+  const [importedAmount, setImportedAmount] = useState(
+    stay.imported_amount == null ? "" : String(stay.imported_amount),
+  );
+  const [importedPaid, setImportedPaid] = useState(Boolean(stay.imported_paid));
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -78,6 +83,8 @@ export function EditStay({
     if (plannedEnd < plannedStart) return void toast.error("End date is before the start date.");
     if (actualStart && actualEnd && actualEnd < actualStart)
       return void toast.error("Actual end is before the actual start.");
+    if (override !== "" && !reason.trim())
+      return void toast.error("Add a reason for the special rate.");
     setBusy(true);
     try {
       const { data, error } = await supabase
@@ -90,6 +97,12 @@ export function EditStay({
           notes: notes || null,
           night_rate_override: override === "" ? null : Number(override),
           override_reason: reason || null,
+          ...(stay.imported
+            ? {
+                imported_amount: importedAmount === "" ? null : Number(importedAmount),
+                imported_paid: importedPaid,
+              }
+            : {}),
         })
         .eq("id", stay.id)
         .select("*")
@@ -179,6 +192,27 @@ export function EditStay({
                 </>
               ) : null}
             </div>
+            {stay.imported ? (
+              <div className="grid grid-cols-2 items-end gap-3 rounded-xl bg-muted p-3">
+                <Field label="Amount charged" hint="Imported history is not billed in the app">
+                  <Input
+                    aria-label="Amount charged"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={importedAmount}
+                    onChange={(e) => setImportedAmount(e.target.value)}
+                  />
+                </Field>
+                <label className="flex items-center gap-2 pb-2 text-sm">
+                  <Checkbox
+                    checked={importedPaid}
+                    onCheckedChange={(v) => setImportedPaid(v === true)}
+                  />
+                  Paid
+                </label>
+              </div>
+            ) : null}
             <Field label="Notes">
               <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
             </Field>
