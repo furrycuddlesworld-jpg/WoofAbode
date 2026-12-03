@@ -32,7 +32,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
@@ -307,18 +306,16 @@ function AttendancePage() {
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="start">
                             {count > 0 ? (
-                              <TooltipProvider>
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <div>
-                                      <DropdownMenuItem disabled>
-                                        Remove from {formatMonth(month)}
-                                      </DropdownMenuItem>
-                                    </div>
-                                  </TooltipTrigger>
-                                  <TooltipContent>Undo attended days first</TooltipContent>
-                                </Tooltip>
-                              </TooltipProvider>
+                              <>
+                                <DropdownMenuItem disabled>
+                                  Remove from {formatMonth(month)}
+                                </DropdownMenuItem>
+                                <p className="max-w-64 px-2 pb-1.5 text-xs font-normal text-muted-foreground">
+                                  {dog.name} has {count} attended {count === 1 ? "day" : "days"} in{" "}
+                                  {formatMonth(month)}. Tap each green day to untick it first, then
+                                  remove. Unticking updates the bill unless it is already paid.
+                                </p>
+                              </>
                             ) : (
                               <DropdownMenuItem onSelect={() => askRemove(dog)}>
                                 Remove from {formatMonth(month)}
