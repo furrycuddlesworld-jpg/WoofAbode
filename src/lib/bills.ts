@@ -1,7 +1,7 @@
 // Creating and refreshing monthly bills in the database. The money rules live in billing.ts.
 
 import { supabase } from "@/integrations/supabase/client";
-import { billStatus, calculateBill, stayDates } from "./billing";
+import { billStatus, calculateBill, stayDates, stayNights, type Stay } from "./billing";
 import { addDays, eachDate, firstDayOfMonth, formatMonth, lastDayOfMonth, monthOf } from "./dates";
 import type { Advance, Bill, DayBoarding, Dog, Rate, StayRow } from "./types";
 import { pricingRows, type DogRate } from "./dog-rates";
@@ -11,7 +11,7 @@ export type GenerateResult =
 
 /**
  * Creates or refreshes one parent's bill for a month. A bill that is already fully paid is left alone.
- * Imported history is never billed.
+ * Imported history is billed only for stays still unpaid in the spreadsheet (see staysForBilling).
  */
 export async function generateBill(parentId: string, month: string): Promise<GenerateResult> {
   const { data: dogsData, error: dogsErr } = await supabase
@@ -41,7 +41,10 @@ export async function generateBill(parentId: string, month: string): Promise<Gen
     Promise.all([
       supabase.from("dog_rates").select("*").in("dog_id", dogIds),
       supabase.from("rates").select("*").in("dog_id", dogIds),
-    ]).then(([history, legacy]) => ({ data: pricingRows((history.data ?? []) as DogRate[], (legacy.data ?? []) as Rate[]), error: history.error ?? legacy.error })),
+    ]).then(([history, legacy]) => ({
+      data: pricingRows((history.data ?? []) as DogRate[], (legacy.data ?? []) as Rate[]),
+      error: history.error ?? legacy.error,
+    })),
     supabase
       .from("day_boarding")
       .select("*")
@@ -49,12 +52,7 @@ export async function generateBill(parentId: string, month: string): Promise<Gen
       .eq("imported", false)
       .gte("date", firstDayOfMonth(month))
       .lte("date", lastDayOfMonth(month)),
-    supabase
-      .from("stays")
-      .select("*")
-      .in("dog_id", dogIds)
-      .eq("imported", false)
-      .neq("status", "cancelled"),
+    supabase.from("stays").select("*").in("dog_id", dogIds).neq("status", "cancelled"),
     supabase.from("advances").select("amount").eq("parent_id", parentId),
     supabase
       .from("bills")
@@ -82,14 +80,15 @@ export async function generateBill(parentId: string, month: string): Promise<Gen
     dogs,
     rates: ((ratesRes.data ?? []) as Rate[]).map(numericRate),
     dayRecords: (daysRes.data ?? []) as DayBoarding[],
-    stays: ((staysRes.data ?? []) as StayRow[]).map((s) => ({
-      ...s,
-      night_rate_override: s.night_rate_override == null ? null : Number(s.night_rate_override),
-    })),
+    stays: staysForBilling((staysRes.data ?? []) as StayRow[]),
     advanceAvailable,
   });
 
-  if (calc.missingRateDogs.length) return { ok: false, reason: calc.missingRateDogs.map(name => `Set rate for ${name} first`).join(". ") };
+  if (calc.missingRateDogs.length)
+    return {
+      ok: false,
+      reason: calc.missingRateDogs.map((name) => `Set rate for ${name} first`).join(". "),
+    };
   if (!existing && calc.lines.length === 0) {
     return { ok: false, reason: `No charges for ${formatMonth(month)}, so no bill was made.` };
   }
@@ -127,6 +126,34 @@ export async function generateBill(parentId: string, month: string): Promise<Gen
   return { ok: true, bill, warnings: calc.warnings };
 }
 
+/**
+ * Stays that belong on a bill. Stays booked in the app are priced from rates (or their special
+ * rate). Stays imported from the spreadsheet are billed only while still unpaid there, at the
+ * spreadsheet amount spread evenly over their nights so month-crossing stays split correctly.
+ */
+export function staysForBilling(rows: StayRow[]): Stay[] {
+  const out: Stay[] = [];
+  for (const s of rows) {
+    if (s.status === "cancelled") continue;
+    if (!s.imported) {
+      out.push({
+        ...s,
+        night_rate_override: s.night_rate_override == null ? null : Number(s.night_rate_override),
+      });
+      continue;
+    }
+    if (s.imported_paid || s.imported_amount == null) continue;
+    const nights = stayNights(s);
+    const amount = Number(s.imported_amount);
+    out.push({
+      ...s,
+      imported: true,
+      night_rate_override: nights === 0 ? amount : amount / nights,
+    });
+  }
+  return out;
+}
+
 /** Months whose nights a stay touches. */
 export function monthsOfStay(stay: StayRow): string[] {
   const { start, end } = stayDates(stay);
@@ -136,7 +163,8 @@ export function monthsOfStay(stay: StayRow): string[] {
 
 /**
  * After a home-boarding stay ends: bill the months it covers for parents who had no day boarding
- * in that month (day boarders are billed when the last day of the month is marked).
+ * in that month (day boarders are billed when the last day of the month is marked). A bill that
+ * already exists for a day boarder's month is refreshed so it picks up the actual dates.
  */
 export async function billAfterStayEnds(
   stay: StayRow,
@@ -153,6 +181,7 @@ export async function billAfterStayEnds(
       .gte("date", firstDayOfMonth(month))
       .lte("date", lastDayOfMonth(month));
     if ((count ?? 0) === 0) results.push(await generateBill(parentId, month));
+    else results.push(...(await rebillMonths(parentId, [month])));
   }
   return results;
 }

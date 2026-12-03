@@ -32,26 +32,32 @@ export function stayMoney(
   bills: BillForStay[],
   billsAwaitingConfirmation: Set<string> = new Set(),
 ): StayMoney {
-  if (stay.imported) {
+  const withStay = bills.filter((b) => b.lines?.some((l) => l.stay_id === stay.id));
+  if (stay.imported && (stay.imported_paid || withStay.length === 0)) {
     return {
       amount: stay.imported_amount == null ? null : Number(stay.imported_amount),
       estimate: false,
       billed: null,
-      payment: stay.imported_paid == null ? "unknown" : stay.imported_paid ? "paid" : "unpaid",
+      payment: stay.imported_paid
+        ? "paid"
+        : stay.imported_amount == null
+          ? "unknown"
+          : "not_billed",
     };
   }
-  const amount = estimateStayAmount(
-    {
-      ...stay,
-      night_rate_override:
-        stay.night_rate_override == null ? null : Number(stay.night_rate_override),
-    },
-    rates,
-  );
-  const estimate = stay.status !== "completed";
+  const amount = stay.imported
+    ? Number(stay.imported_amount)
+    : estimateStayAmount(
+        {
+          ...stay,
+          night_rate_override:
+            stay.night_rate_override == null ? null : Number(stay.night_rate_override),
+        },
+        rates,
+      );
+  const estimate = !stay.imported && stay.status !== "completed";
   if (stay.status === "cancelled") return { amount, estimate, billed: null, payment: "cancelled" };
 
-  const withStay = bills.filter((b) => b.lines?.some((l) => l.stay_id === stay.id));
   if (withStay.length === 0) return { amount, estimate, billed: null, payment: "not_billed" };
   const billedSum = withStay.reduce(
     (sum, b) =>

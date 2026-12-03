@@ -25,7 +25,11 @@ import type { Advance, Payment, StayRow } from "@/lib/types";
 
 export const Route = createFileRoute("/_authed/admin/bills")({
   staticData: { sitemap: false },
-  head: () => pageHead("Billing administration", "Generate monthly WoofAbode bills using dated per-dog rates."),
+  head: () =>
+    pageHead(
+      "Billing administration",
+      "Generate monthly WoofAbode bills using dated per-dog rates.",
+    ),
   component: AdminBills,
 });
 
@@ -70,6 +74,9 @@ function AdminBills() {
     const due = Number(b.total) - Number(b.paid);
     if (due > 0) outstanding.set(b.parent_id, (outstanding.get(b.parent_id) ?? 0) + due);
   }
+  // Unpaid spreadsheet stays that no bill includes yet (once on a bill, they are paid through it).
+  const onBills = new Set(bills.flatMap((b) => b.lines.map((l) => l.stay_id).filter(Boolean)));
+  const legacy = (extra?.legacy ?? []).filter((s) => !onBills.has(s.id));
   const parentsWithDogs = [
     ...new Set(dogs.filter((d) => d.owner_id && d.active).map((d) => d.owner_id as string)),
   ];
@@ -167,7 +174,7 @@ function AdminBills() {
           </Select>
         </Field>
         <Button onClick={generateAll} disabled={busy}>
-          <Wand2 className="size-4" /> {busy ? "Working…" : "Create bills for this month"}
+          <Wand2 className="size-4" /> {busy ? "Working…" : "Create or refresh this month's bills"}
         </Button>
         <Button variant="outline" onClick={exportMonth}>
           <FileSpreadsheet className="size-4" /> Export to Excel
@@ -213,7 +220,7 @@ function AdminBills() {
       <section className="mt-8 grid gap-5 md:grid-cols-2">
         <div>
           <h2 className="mb-2 text-lg font-semibold">Outstanding by parent</h2>
-          {outstanding.size === 0 && !extra?.legacy.length ? (
+          {outstanding.size === 0 && !legacy.length ? (
             <EmptyState title="Nothing outstanding" />
           ) : null}
           <div className="space-y-1">
@@ -229,7 +236,7 @@ function AdminBills() {
                 </div>
               ))}
           </div>
-          {extra?.legacy.length ? <LegacyPending stays={extra.legacy} dogs={dogs} /> : null}
+          {legacy.length ? <LegacyPending stays={legacy} dogs={dogs} /> : null}
         </div>
         <Advances
           advances={extra?.advances ?? []}

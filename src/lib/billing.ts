@@ -36,6 +36,8 @@ export type Stay = {
   actual_end: string | null;
   status: StayStatus;
   night_rate_override: number | null;
+  /** Imported from the spreadsheet: night_rate_override then carries the spreadsheet price, not a special rate. */
+  imported?: boolean;
 };
 
 export type BillLine = {
@@ -147,7 +149,10 @@ export function calculateBill(input: {
   const lines: BillLine[] = [];
   const warnings: string[] = [];
   const missingRateDogs = new Set<string>();
-  const inPeriod = (date: string) => monthOf(date) === month && (!input.from || date >= input.from) && (!input.to || date <= input.to);
+  const inPeriod = (date: string) =>
+    monthOf(date) === month &&
+    (!input.from || date >= input.from) &&
+    (!input.to || date <= input.to);
 
   // Day boarding
   const presentDays = dayRecords
@@ -163,7 +168,14 @@ export function calculateBill(input: {
     }
     pushGrouped(
       lines,
-      { dog_id: rec.dog_id, dog_name: name, kind: "day", estimate: false, special_rate: rec.rate_override != null, dates: [rec.date] },
+      {
+        dog_id: rec.dog_id,
+        dog_name: name,
+        kind: "day",
+        estimate: false,
+        special_rate: rec.rate_override != null,
+        dates: [rec.date],
+      },
       rate,
       (q) => `Day boarding: ${q} day${q === 1 ? "" : "s"}`,
     );
@@ -191,7 +203,12 @@ export function calculateBill(input: {
       }
       pushGrouped(
         lines,
-        { ...base, kind: "same_day", special_rate: stay.night_rate_override != null, dates: [start] },
+        {
+          ...base,
+          kind: "same_day",
+          special_rate: stay.night_rate_override != null && !stay.imported,
+          dates: [start],
+        },
         rate,
         () => `Same-day stay (${formatDate(start)})`,
       );
@@ -207,7 +224,12 @@ export function calculateBill(input: {
       }
       pushGrouped(
         lines,
-        { ...base, kind: "night", special_rate: stay.night_rate_override != null, dates: [night] },
+        {
+          ...base,
+          kind: "night",
+          special_rate: stay.night_rate_override != null && !stay.imported,
+          dates: [night],
+        },
         rate,
         (q) =>
           `Home boarding ${formatDate(start)} to ${formatDate(end)}: ${q} night${q === 1 ? "" : "s"}${estimate ? " (estimate)" : ""}`,
