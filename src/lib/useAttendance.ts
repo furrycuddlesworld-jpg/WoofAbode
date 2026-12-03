@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { closeMonth, generateBill } from "./bills";
 import { formatMonth, isLastDayOfMonth, monthOf, todayIST } from "./dates";
+import type { DayRecord } from "./billing";
 import type { Dog } from "./types";
 
 /** Marks day boarders in or out. On the last day of the month this also creates the parent's bill. */
@@ -52,6 +53,24 @@ export function useAttendance() {
     await billIfMonthEnd(dogs, date);
   }
 
+  /** Sets one dog's day to attended, booked or absent, or clears it (null). Bills follow like setPresent. */
+  async function setDayStatus(dog: Dog, date: string, status: DayRecord["status"] | null) {
+    const { error } = status
+      ? await supabase.from("day_boarding").upsert(
+          {
+            dog_id: dog.id,
+            date,
+            status,
+            marked_at: status === "scheduled" ? null : new Date().toISOString(),
+          },
+          { onConflict: "dog_id,date" },
+        )
+      : await supabase.from("day_boarding").delete().eq("date", date).eq("dog_id", dog.id);
+    if (error) return void toast.error(error.message);
+    refresh();
+    await billIfMonthEnd([dog], date);
+  }
+
   async function finishMonth(month: string) {
     const res = await closeMonth(month);
     if (res.error) return void toast.error(res.error);
@@ -62,5 +81,5 @@ export function useAttendance() {
     queryClient.invalidateQueries({ queryKey: ["bills"] });
   }
 
-  return { setPresent, finishMonth };
+  return { setPresent, setDayStatus, finishMonth };
 }

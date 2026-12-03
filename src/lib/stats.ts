@@ -7,6 +7,9 @@ export type BoardingCounts = {
   daysAllTime: number;
   nightsThisMonth: number;
   nightsAllTime: number;
+  /** Stays that started and ended on the same day: billed at the same-day rate, 0 nights. */
+  sameDayThisMonth: number;
+  sameDayAllTime: number;
 };
 
 /** Days and nights a dog has actually boarded (not future bookings). */
@@ -21,10 +24,12 @@ export function boardingCounts(
     (d) => d.dog_id === dogId && d.status === "present" && d.date <= today,
   );
   const nights: string[] = [];
+  const sameDay: string[] = [];
   for (const s of stays) {
     if (s.dog_id !== dogId || s.status === "cancelled" || s.status === "scheduled") continue;
     const { start, end } = stayDates(s);
     const last = s.status === "in_progress" ? (today < end ? today : end) : end;
+    if (s.status === "completed" && start === end) sameDay.push(start);
     if (last <= start) continue;
     nights.push(...eachDate(start, addDays(last, -1)));
   }
@@ -33,6 +38,8 @@ export function boardingCounts(
     daysAllTime: present.length,
     nightsThisMonth: nights.filter((n) => monthOf(n) === month).length,
     nightsAllTime: nights.length,
+    sameDayThisMonth: sameDay.filter((d) => monthOf(d) === month).length,
+    sameDayAllTime: sameDay.length,
   };
 }
 

@@ -38,7 +38,30 @@ describe("boardingCounts", () => {
       day("2026-11-20", "scheduled"),
     ];
     const c = boardingCounts("d", days, [stay({})], "2026-11-10");
-    expect(c).toEqual({ daysThisMonth: 1, daysAllTime: 2, nightsThisMonth: 2, nightsAllTime: 4 });
+    expect(c).toEqual({
+      daysThisMonth: 1,
+      daysAllTime: 2,
+      nightsThisMonth: 2,
+      nightsAllTime: 4,
+      sameDayThisMonth: 0,
+      sameDayAllTime: 0,
+    });
+  });
+
+  it("counts completed same-day stays separately from nights", () => {
+    const s = [
+      stay({ status: "completed", planned_start: "2026-12-03", planned_end: "2026-12-03" }),
+      stay({
+        id: "y",
+        status: "completed",
+        planned_start: "2026-11-16",
+        planned_end: "2026-11-16",
+      }),
+    ];
+    const c = boardingCounts("d", [], s, "2026-12-03");
+    expect(c.nightsAllTime).toBe(0);
+    expect(c.sameDayThisMonth).toBe(1);
+    expect(c.sameDayAllTime).toBe(2);
   });
 
   it("counts an ongoing stay up to today and ignores scheduled ones", () => {
