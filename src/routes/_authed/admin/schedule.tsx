@@ -1,18 +1,15 @@
 import { pageHead } from "@/lib/page-head";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Home, Pencil, Sun, Trash2 } from "lucide-react";
+import { Home, Sun } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
-import { StayStatusPill } from "@/components/app/BoardingPanel";
+import { AllStays } from "@/components/app/AllStays";
 import { EmptyState, Field, PageHeader } from "@/components/app/Common";
-import { EditStay } from "@/components/app/EditStay";
-import { StayActions } from "@/components/app/StayActions";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -22,7 +19,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { estimateStayAmount, stayDates, stayNights } from "@/lib/billing";
 import { addDays, eachDate, formatDate, formatINR, todayIST } from "@/lib/dates";
@@ -106,13 +102,12 @@ function SchedulePage() {
       </Tabs>
 
       <section className="mt-8">
-        <h2 className="mb-3 text-lg font-semibold">Upcoming and current home boarding</h2>
-        {stays.length === 0 ? <EmptyState title="No home boarding booked" /> : null}
-        <div className="space-y-2">
-          {stays.map((s) => (
-            <StayRowCard key={s.id} stay={s} dog={dogById.get(s.dog_id)} />
-          ))}
-        </div>
+        <h2 className="mb-1 text-lg font-semibold">Home boarding stays</h2>
+        <p className="mb-3 text-sm text-muted-foreground">
+          Every full boarding stay with its charges and payment status. Editing a stay updates the
+          bills already made for its months, unless they are paid.
+        </p>
+        <AllStays dogs={dogs} />
       </section>
 
       <section className="mt-8">
@@ -381,53 +376,6 @@ function DogSelect({
         ))}
       </SelectContent>
     </Select>
-  );
-}
-
-function StayRowCard({ stay, dog }: { stay: StayRow; dog: Dog | undefined }) {
-  const queryClient = useQueryClient();
-  const [editing, setEditing] = useState(false);
-  const { start, end } = stayDates(stay);
-
-  async function cancel() {
-    if (!window.confirm(`Cancel ${dog?.name}'s stay?`)) return;
-    const { error } = await supabase
-      .from("stays")
-      .update({ status: "cancelled" })
-      .eq("id", stay.id);
-    if (error) return void toast.error(error.message);
-    queryClient.invalidateQueries({ queryKey: ["stays"] });
-  }
-
-  return (
-    <div className="space-y-3 rounded-2xl border bg-card p-3">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="font-semibold">{dog?.name}</div>
-          <div className="text-sm text-muted-foreground">
-            {formatDate(start)} → {formatDate(end)} · {stayNights(stay)} night
-            {stayNights(stay) === 1 ? "" : "s"}
-            {stay.night_rate_override
-              ? ` · special rate ${formatINR(Number(stay.night_rate_override))}`
-              : ""}
-          </div>
-          {stay.notes ? <div className="text-sm">{stay.notes}</div> : null}
-        </div>
-        <StayStatusPill status={stay.status} />
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <StayActions stay={stay} dog={dog} />
-        <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
-          <Pencil className="size-4" /> Edit
-        </Button>
-        {stay.status === "scheduled" ? (
-          <Button size="sm" variant="ghost" onClick={cancel}>
-            <Trash2 className="size-4" /> Cancel
-          </Button>
-        ) : null}
-      </div>
-      <EditStay stay={stay} parentId={dog?.owner_id} open={editing} onOpenChange={setEditing} />
-    </div>
   );
 }
 
