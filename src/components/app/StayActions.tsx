@@ -4,7 +4,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { billAfterStayEnds } from "@/lib/bills";
+import { billAfterStayEnds, monthsOfStay, rebillMonths } from "@/lib/bills";
 import { formatMonth } from "@/lib/dates";
 import type { Dog, StayRow } from "@/lib/types";
 
@@ -24,6 +24,11 @@ export function StayActions({ stay, dog }: { stay: StayRow; dog: Dog | undefined
       .eq("id", stay.id);
     if (error) return void toast.error(error.message);
     toast.success(`${dog?.name ?? "Dog"} checked in`);
+    if (dog?.owner_id) {
+      for (const r of await rebillMonths(dog.owner_id, monthsOfStay(stay))) {
+        if (!r.ok) toast.warning(r.reason);
+      }
+    }
     refresh();
   }
 

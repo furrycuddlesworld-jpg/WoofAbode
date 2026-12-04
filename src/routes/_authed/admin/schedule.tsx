@@ -21,7 +21,8 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import { estimateStayAmount, stayDates, stayNights } from "@/lib/billing";
-import { addDays, eachDate, formatDate, formatINR, todayIST } from "@/lib/dates";
+import { monthsOfStay, rebillMonths } from "@/lib/bills";
+import { addDays, eachDate, formatDate, formatINR, formatMonth, todayIST } from "@/lib/dates";
 import { useDogs, useRates, useSettings } from "@/lib/queries";
 import type { DayBoarding, Dog, StayRow } from "@/lib/types";
 
@@ -171,6 +172,12 @@ function HomeBookingForm({
     if (error) return void toast.error(error.message);
     const dog = dogs.find((d) => d.id === dogId);
     if (dog?.owner_id) {
+      // A bill already made for these months (e.g. a stay booked after the month was closed) picks it up.
+      for (const r of await rebillMonths(dog.owner_id, monthsOfStay(draft))) {
+        if (r.ok) toast.success(`${formatMonth(r.bill.month)} bill updated`);
+        else toast.warning(r.reason);
+      }
+      queryClient.invalidateQueries({ queryKey: ["bills"] });
       await supabase.from("notifications").insert({
         user_id: dog.owner_id,
         title: `Home boarding booked for ${dog.name}`,
