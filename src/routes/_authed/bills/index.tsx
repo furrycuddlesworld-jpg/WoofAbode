@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Receipt } from "lucide-react";
 
 import { BillStatusPill } from "@/components/app/BillView";
+import { ReviewStatusPill } from "@/components/app/DateReview";
 import { EmptyState, Loading, PageHeader } from "@/components/app/Common";
 import { useAuth } from "@/lib/auth";
 import { formatINR, formatMonth } from "@/lib/dates";
@@ -41,7 +42,10 @@ function BillsPage() {
             </div>
             <div className="text-right">
               <div className="font-bold">{formatINR(Number(b.total))}</div>
-              <BillStatusPill status={b.status} />
+              <div className="flex justify-end gap-1">
+                <ReviewStatusPill bill={b} isAdmin={false} />
+                <BillStatusPill status={b.status} />
+              </div>
             </div>
           </Link>
         ))}

@@ -250,6 +250,37 @@ export function calculateBill(input: {
   };
 }
 
+export type ReviewStatus = "awaiting_client" | "changes_requested" | "final";
+
+/**
+ * Review status to save when a bill is recalculated.
+ * - Making the bill final (finalize) always gives "final".
+ * - A new bill waits for the client to check the dates.
+ * - While the admin is working through the client's changes it stays "changes_requested".
+ * - A final bill that is partly paid, or whose charges did not change, stays final.
+ * - A final bill whose charges changed goes back to the client to check again.
+ */
+export function nextReviewStatus(
+  existing: {
+    review_status?: ReviewStatus | null;
+    paid: number;
+    lines: BillLine[];
+    total: number;
+  } | null,
+  next: { lines: BillLine[]; total: number },
+  finalize = false,
+): ReviewStatus {
+  if (finalize) return "final";
+  if (!existing) return "awaiting_client";
+  const current = existing.review_status ?? "final";
+  if (current !== "final") return current;
+  if (Number(existing.paid) > 0) return "final";
+  const same =
+    Number(existing.total) === Number(next.total) &&
+    JSON.stringify(existing.lines ?? []) === JSON.stringify(next.lines);
+  return same ? "final" : "awaiting_client";
+}
+
 /** Bill status from the amount paid so far. */
 export function billStatus(total: number, paid: number): "pending" | "partly_paid" | "paid" {
   if (paid >= total) return "paid";

@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { EmptyState, Field, Loading, Pill } from "@/components/app/Common";
+import { ClientDateCheck, DateReviewPanel, ReviewStatusPill } from "@/components/app/DateReview";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -73,7 +74,10 @@ export function BillView({ billId }: { billId: string }) {
     queryClient.invalidateQueries({ queryKey: ["bill", billId] });
     queryClient.invalidateQueries({ queryKey: ["bills"] });
     queryClient.invalidateQueries({ queryKey: ["revenue"] });
+    queryClient.invalidateQueries({ queryKey: ["bill-review", billId] });
   };
+  const review = bill.review_status ?? "final";
+  const payable = review === "final";
 
   async function regenerate() {
     const res = await generateBill(bill.parent_id, bill.month);
@@ -101,7 +105,8 @@ export function BillView({ billId }: { billId: string }) {
               {bill.status === "paid" ? "Receipt" : "Bill"} #{bill.bill_number}
             </div>
             <div className="text-sm text-muted-foreground">{formatMonth(bill.month)}</div>
-            <div className="mt-1">
+            <div className="mt-1 flex justify-end gap-1">
+              <ReviewStatusPill bill={bill} isAdmin={isAdmin} />
               <BillStatusPill status={bill.status} />
             </div>
           </div>
@@ -120,7 +125,12 @@ export function BillView({ billId }: { billId: string }) {
                 <span>
                   {l.description}
                   <span className="text-muted-foreground"> × {formatINR(l.rate)}</span>
-                  {l.special_rate ? <span className="ml-2 text-warning-foreground">special rate</span> : null}
+                  {l.special_rate ? (
+                    <span className="ml-2 text-warning-foreground">special rate</span>
+                  ) : null}
+                  {l.kind === "day" && l.dates?.length ? (
+                    <span className="block text-xs text-muted-foreground">{dayList(l.dates)}</span>
+                  ) : null}
                 </span>
                 <span className="tabular-nums">{formatINR(l.amount)}</span>
               </div>
@@ -189,7 +199,18 @@ export function BillView({ billId }: { billId: string }) {
         ) : null}
       </div>
 
-      {!isAdmin && balance > 0 ? (
+      {!isAdmin && bill.status !== "paid" && review === "awaiting_client" ? (
+        <ClientDateCheck bill={bill} onDone={refresh} />
+      ) : null}
+      <DateReviewPanel bill={bill} isAdmin={isAdmin} onDone={refresh} />
+      {!isAdmin && balance > 0 && !payable ? (
+        <p className="rounded-xl bg-muted p-3 text-sm print:hidden">
+          {review === "awaiting_client"
+            ? "You can pay once you've checked the dates above."
+            : "You can pay once WoofAbode sends the final bill."}
+        </p>
+      ) : null}
+      {!isAdmin && balance > 0 && payable && !payments.some((p) => p.status === "to_confirm") ? (
         <PayWithUpi
           bill={bill}
           balance={balance}
@@ -208,6 +229,14 @@ export function BillView({ billId }: { billId: string }) {
       ) : null}
     </div>
   );
+}
+
+/** "3, 4, 7 Nov" style list of day boarding dates (all in one month). */
+function dayList(dates: string[]): string {
+  const sorted = [...dates].sort();
+  const days = sorted.map((d) => Number(d.slice(8, 10)));
+  const month = formatDate(sorted[0]).split(" ")[1];
+  return `${days.join(", ")} ${month}`;
 }
 
 function PayWithUpi({

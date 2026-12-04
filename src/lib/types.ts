@@ -1,6 +1,6 @@
 // Row shapes for the WoofAbode database (see supabase/migrations).
 
-import type { BillLine, DayRecord, RateRow, Stay } from "./billing";
+import type { BillLine, DayRecord, RateRow, ReviewStatus, Stay } from "./billing";
 
 export type AppRole = "admin" | "client" | "user";
 
@@ -81,6 +81,9 @@ export type StayRow = Stay & {
 
 export type BillStatus = "pending" | "partly_paid" | "paid";
 
+/** Where the client's date check stands. Only a "final" bill can be paid by the client. */
+export type { ReviewStatus };
+
 export type Bill = {
   id: string;
   bill_number: number;
@@ -93,8 +96,30 @@ export type Bill = {
   paid: number;
   has_estimate: boolean;
   status: BillStatus;
+  review_status: ReviewStatus;
+  client_note: string | null;
+  client_reviewed_at: string | null;
+  finalized_at: string | null;
   generated_at: string;
   sent_at: string | null;
+};
+
+/** A date change a client asked for on a bill, which the admin accepts or rejects. */
+export type BillDateChange = {
+  id: string;
+  bill_id: string;
+  dog_id: string;
+  change: "day_remove" | "day_add" | "stay_dates";
+  date: string | null;
+  stay_id: string | null;
+  current_start: string | null;
+  current_end: string | null;
+  proposed_start: string | null;
+  proposed_end: string | null;
+  status: "pending" | "accepted" | "rejected";
+  admin_note: string | null;
+  created_at: string;
+  decided_at: string | null;
 };
 
 export type Advance = {

@@ -8,8 +8,13 @@ vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     from: (table: string) => {
       const query: Record<string, unknown> = {};
-      for (const method of ["select", "eq", "neq", "in", "gte", "lte", "maybeSingle", "single"])
-        query[method] = () => query;
+      let one = false;
+      for (const method of ["select", "eq", "neq", "in", "gte", "lte"]) query[method] = () => query;
+      for (const method of ["maybeSingle", "single"])
+        query[method] = () => {
+          one = true;
+          return query;
+        };
       query["upsert"] = (row: unknown) => {
         mock.writes++;
         mock.last = row;
@@ -20,7 +25,11 @@ vi.mock("@/integrations/supabase/client", () => ({
         return query;
       };
       query["then"] = (resolve: (value: unknown) => unknown) =>
-        Promise.resolve({ data: mock.data[table] ?? [], error: null }).then(resolve);
+        Promise.resolve({
+          // A single saved row answers maybeSingle(); list queries of the same table see none.
+          data: one || Array.isArray(mock.data[table]) ? (mock.data[table] ?? []) : [],
+          error: null,
+        }).then(resolve);
       return query;
     },
   },
@@ -111,6 +120,64 @@ it("bills stays booked in the app and unpaid spreadsheet stays, but not paid spr
     ["sheet", 5100, false],
   ]);
   expect(saved.subtotal).toBe(6100);
+});
+
+const withDayRate = () => ({
+  ...mock.data,
+  dog_rates: [
+    {
+      id: "r",
+      dog_id: "dog",
+      service: "day",
+      rate: 750,
+      effective_from: "2026-01-01",
+      created_at: "",
+    },
+  ],
+});
+it("sends a new bill to the client to check the dates before it can be paid", async () => {
+  mock.data = withDayRate();
+  const res = await generateBill("parent", "2026-11");
+  expect(res.ok).toBe(true);
+  expect((mock.last as { review_status: string }).review_status).toBe("awaiting_client");
+});
+it("makes the bill final when the admin finalizes it", async () => {
+  mock.data = {
+    ...withDayRate(),
+    bills: {
+      id: "b",
+      parent_id: "parent",
+      month: "2026-11",
+      status: "pending",
+      review_status: "changes_requested",
+      paid: 0,
+      lines: [],
+      total: 0,
+    },
+  };
+  const res = await generateBill("parent", "2026-11", { finalize: true });
+  expect(res.ok).toBe(true);
+  const saved = mock.last as { review_status: string; finalized_at?: string };
+  expect(saved.review_status).toBe("final");
+  expect(saved.finalized_at).toBeTruthy();
+});
+it("never changes a paid bill, even when finalizing", async () => {
+  mock.data = {
+    ...withDayRate(),
+    bills: {
+      id: "b",
+      parent_id: "parent",
+      month: "2026-11",
+      status: "paid",
+      review_status: "final",
+      paid: 750,
+      lines: [],
+      total: 750,
+    },
+  };
+  const res = await generateBill("parent", "2026-11", { finalize: true });
+  expect(res.ok).toBe(false);
+  expect(mock.writes).toBe(0);
 });
 
 import { staysForBilling } from "./bills";

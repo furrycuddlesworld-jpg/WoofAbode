@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { BillStatusPill } from "@/components/app/BillView";
+import { ReviewStatusPill } from "@/components/app/DateReview";
 import { EmptyState, Field, PageHeader, Stat } from "@/components/app/Common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -210,7 +211,10 @@ function AdminBills() {
               </div>
               <div className="text-right">
                 <div className="font-bold">{formatINR(Number(b.total))}</div>
-                <BillStatusPill status={b.status} />
+                <div className="flex justify-end gap-1">
+                  <ReviewStatusPill bill={b} isAdmin={true} />
+                  <BillStatusPill status={b.status} />
+                </div>
               </div>
             </Link>
           ))}
