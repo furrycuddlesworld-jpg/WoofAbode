@@ -25,7 +25,7 @@ vi.mock("@/integrations/supabase/client", () => ({
     from: (table: string) => {
       const q: Record<string, unknown> = {};
       for (const m of ["select", "eq", "in", "order"]) q[m] = () => q;
-      q.then = (resolve: (v: unknown) => unknown) =>
+      q["then"] = (resolve: (v: unknown) => unknown) =>
         Promise.resolve({ data: data[table] ?? [], error: null }).then(resolve);
       return q;
     },
@@ -123,7 +123,7 @@ it("lets the client flag a day, correct a stay and send the changes", async () =
 });
 
 it("makes the admin decide every change before the final bill", async () => {
-  data.bill_date_changes = [
+  data["bill_date_changes"] = [
     {
       id: "c1",
       bill_id: "b1",
