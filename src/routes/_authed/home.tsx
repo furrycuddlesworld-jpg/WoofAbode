@@ -128,7 +128,13 @@ function HomePage() {
               <Receipt className="size-5 text-primary" />
               <div className="flex-1">
                 <div className="font-semibold">Bill for {formatMonth(b.month)}</div>
-                <div className="text-sm text-muted-foreground">Tap to pay with UPI</div>
+                <div className="text-sm text-muted-foreground">
+                  {b.review_status === "awaiting_client"
+                    ? "Tap to check the dates"
+                    : b.review_status === "changes_requested"
+                      ? "Waiting for the final bill"
+                      : "Tap to pay with UPI"}
+                </div>
               </div>
               <div className="text-lg font-bold">{formatINR(Number(b.total) - Number(b.paid))}</div>
             </Link>

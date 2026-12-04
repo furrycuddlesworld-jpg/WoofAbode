@@ -1,7 +1,14 @@
 // Creating and refreshing monthly bills in the database. The money rules live in billing.ts.
 
 import { supabase } from "@/integrations/supabase/client";
-import { billStatus, calculateBill, stayDates, stayNights, type Stay } from "./billing";
+import {
+  billStatus,
+  calculateBill,
+  nextReviewStatus,
+  stayDates,
+  stayNights,
+  type Stay,
+} from "./billing";
 import { addDays, eachDate, firstDayOfMonth, formatMonth, lastDayOfMonth, monthOf } from "./dates";
 import type { Advance, Bill, DayBoarding, Dog, Rate, StayRow } from "./types";
 import { pricingRows, type DogRate } from "./dog-rates";
@@ -12,8 +19,14 @@ export type GenerateResult =
 /**
  * Creates or refreshes one parent's bill for a month. A bill that is already fully paid is left alone.
  * Imported history is billed only for stays still unpaid in the spreadsheet (see staysForBilling).
+ * The client checks the dates before paying: see nextReviewStatus for how a recalculation
+ * affects that, and pass finalize to make the bill final (payable).
  */
-export async function generateBill(parentId: string, month: string): Promise<GenerateResult> {
+export async function generateBill(
+  parentId: string,
+  month: string,
+  opts: { finalize?: boolean } = {},
+): Promise<GenerateResult> {
   const { data: dogsData, error: dogsErr } = await supabase
     .from("dogs")
     .select("id, name")
@@ -94,6 +107,8 @@ export async function generateBill(parentId: string, month: string): Promise<Gen
   }
 
   const paid = existing ? Number(existing.paid) : 0;
+  const reviewStatus = nextReviewStatus(existing, calc, opts.finalize);
+  const reopened = existing?.review_status === "final" && reviewStatus === "awaiting_client";
   const row = {
     parent_id: parentId,
     month,
@@ -104,6 +119,11 @@ export async function generateBill(parentId: string, month: string): Promise<Gen
     paid,
     has_estimate: calc.has_estimate,
     status: billStatus(calc.total, paid),
+    review_status: reviewStatus,
+    ...(reviewStatus === "final" && existing?.review_status !== "final"
+      ? { finalized_at: new Date().toISOString() }
+      : {}),
+    ...(reviewStatus === "awaiting_client" ? { finalized_at: null } : {}),
     generated_at: new Date().toISOString(),
   };
   const { data: saved, error: saveErr } = await supabase
@@ -114,11 +134,13 @@ export async function generateBill(parentId: string, month: string): Promise<Gen
   if (saveErr) return { ok: false, reason: saveErr.message };
   const bill = saved as Bill;
 
-  if (!existing) {
+  if (!existing || reopened) {
     await supabase.from("notifications").insert({
       user_id: parentId,
-      title: `Your bill for ${formatMonth(month)} is ready`,
-      body: `Total due: ₹${Math.round(calc.total).toLocaleString("en-IN")}`,
+      title: existing
+        ? `Your ${formatMonth(month)} bill was updated: please check the dates`
+        : `Your bill for ${formatMonth(month)} is ready: please check the dates`,
+      body: `Total: ₹${Math.round(calc.total).toLocaleString("en-IN")}. Confirm the boarding dates or ask for changes, then pay.`,
       link: `/bills/${bill.id}`,
     });
   }

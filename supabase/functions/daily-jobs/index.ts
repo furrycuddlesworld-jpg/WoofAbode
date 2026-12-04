@@ -147,7 +147,7 @@ async function sendNewBills() {
     await sendEmail(
       p.email,
       `Your WoofAbode bill for ${monthName(b.month)}`,
-      `Hi ${p.full_name || "there"},\n\nYour bill for ${monthName(b.month)} is ready: ${amount}.\nView it and pay by UPI here: ${link}\n\nWoofAbode`,
+      `Hi ${p.full_name || "there"},\n\nYour bill for ${monthName(b.month)} is ready: ${amount}.\nPlease check the boarding dates on it, then pay by UPI here: ${link}\n\nWoofAbode`,
     );
     if (p.whatsapp_opt_in) {
       await sendWhatsApp(p.whatsapp || p.phone || "", env("WHATSAPP_BILL_TEMPLATE"), [p.full_name || "there", monthName(b.month), amount, link]);

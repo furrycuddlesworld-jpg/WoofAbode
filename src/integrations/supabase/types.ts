@@ -49,10 +49,89 @@ export type Database = {
           },
         ]
       }
+      bill_date_changes: {
+        Row: {
+          admin_note: string | null
+          bill_id: string
+          change: string
+          created_at: string
+          created_by: string | null
+          current_end: string | null
+          current_start: string | null
+          date: string | null
+          decided_at: string | null
+          dog_id: string
+          id: string
+          proposed_end: string | null
+          proposed_start: string | null
+          status: string
+          stay_id: string | null
+        }
+        Insert: {
+          admin_note?: string | null
+          bill_id: string
+          change: string
+          created_at?: string
+          created_by?: string | null
+          current_end?: string | null
+          current_start?: string | null
+          date?: string | null
+          decided_at?: string | null
+          dog_id: string
+          id?: string
+          proposed_end?: string | null
+          proposed_start?: string | null
+          status?: string
+          stay_id?: string | null
+        }
+        Update: {
+          admin_note?: string | null
+          bill_id?: string
+          change?: string
+          created_at?: string
+          created_by?: string | null
+          current_end?: string | null
+          current_start?: string | null
+          date?: string | null
+          decided_at?: string | null
+          dog_id?: string
+          id?: string
+          proposed_end?: string | null
+          proposed_start?: string | null
+          status?: string
+          stay_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bill_date_changes_bill_id_fkey"
+            columns: ["bill_id"]
+            isOneToOne: false
+            referencedRelation: "bills"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bill_date_changes_dog_id_fkey"
+            columns: ["dog_id"]
+            isOneToOne: false
+            referencedRelation: "dogs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bill_date_changes_stay_id_fkey"
+            columns: ["stay_id"]
+            isOneToOne: false
+            referencedRelation: "stays"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       bills: {
         Row: {
           advance_applied: number
           bill_number: number
+          client_note: string | null
+          client_reviewed_at: string | null
+          finalized_at: string | null
           generated_at: string
           has_estimate: boolean
           id: string
@@ -60,6 +139,7 @@ export type Database = {
           month: string
           paid: number
           parent_id: string
+          review_status: string
           sent_at: string | null
           status: Database["public"]["Enums"]["bill_status"]
           subtotal: number
@@ -68,6 +148,9 @@ export type Database = {
         Insert: {
           advance_applied?: number
           bill_number?: number
+          client_note?: string | null
+          client_reviewed_at?: string | null
+          finalized_at?: string | null
           generated_at?: string
           has_estimate?: boolean
           id?: string
@@ -75,6 +158,7 @@ export type Database = {
           month: string
           paid?: number
           parent_id: string
+          review_status?: string
           sent_at?: string | null
           status?: Database["public"]["Enums"]["bill_status"]
           subtotal?: number
@@ -83,6 +167,9 @@ export type Database = {
         Update: {
           advance_applied?: number
           bill_number?: number
+          client_note?: string | null
+          client_reviewed_at?: string | null
+          finalized_at?: string | null
           generated_at?: string
           has_estimate?: boolean
           id?: string
@@ -90,6 +177,7 @@ export type Database = {
           month?: string
           paid?: number
           parent_id?: string
+          review_status?: string
           sent_at?: string | null
           status?: Database["public"]["Enums"]["bill_status"]
           subtotal?: number
@@ -763,6 +851,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      bill_payable: { Args: { _bill_id: string }; Returns: boolean }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -774,6 +863,10 @@ export type Database = {
       is_approved: { Args: never; Returns: boolean }
       owns_bill: { Args: { _bill_id: string }; Returns: boolean }
       owns_dog: { Args: { _dog_id: string }; Returns: boolean }
+      submit_bill_review: {
+        Args: { _bill_id: string; _changes?: Json; _note?: string }
+        Returns: string
+      }
     }
     Enums: {
       app_role: "admin" | "client" | "user"
