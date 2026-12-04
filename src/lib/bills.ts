@@ -108,7 +108,10 @@ export async function generateBill(
 
   const paid = existing ? Number(existing.paid) : 0;
   const reviewStatus = nextReviewStatus(existing, calc, opts.finalize);
-  const reopened = existing?.review_status === "final" && reviewStatus === "awaiting_client";
+  // Before migration 0009 runs, bills have no review_status column (see saveBill).
+  const reviewReady = !existing || "review_status" in existing;
+  const reopened =
+    reviewReady && existing?.review_status === "final" && reviewStatus === "awaiting_client";
   const row = {
     parent_id: parentId,
     month,
@@ -126,13 +129,14 @@ export async function generateBill(
     ...(reviewStatus === "awaiting_client" ? { finalized_at: null } : {}),
     generated_at: new Date().toISOString(),
   };
-  const { data: saved, error: saveErr } = await supabase
-    .from("bills")
-    .upsert(row, { onConflict: "parent_id,month" })
-    .select("*")
-    .single();
-  if (saveErr) return { ok: false, reason: saveErr.message };
-  const bill = saved as Bill;
+  const saved = await saveBill(row);
+  if (!saved.ok) return saved;
+  const bill = saved.bill;
+  if (!saved.reviewColumns) {
+    calc.warnings.push(
+      "The date check isn't switched on in the database yet. Ask Lovable to run the migration 0009_client_bill_date_review.sql.",
+    );
+  }
 
   if (!existing || reopened) {
     await supabase.from("notifications").insert({
@@ -146,6 +150,37 @@ export async function generateBill(
   }
 
   return { ok: true, bill, warnings: calc.warnings };
+}
+
+const REVIEW_FIELDS = ["review_status", "finalized_at"] as const;
+
+/**
+ * Saves a bill. If the database doesn't have the date-check columns yet (migration 0009 not run),
+ * the bill is saved without them so charges still update, instead of the whole save failing.
+ */
+async function saveBill(
+  row: Record<string, unknown>,
+): Promise<{ ok: true; bill: Bill; reviewColumns: boolean } | { ok: false; reason: string }> {
+  const upsert = (r: Record<string, unknown>) =>
+    supabase
+      .from("bills")
+      .upsert(r as never, { onConflict: "parent_id,month" })
+      .select("*")
+      .single();
+  const first = await upsert(row);
+  if (!first.error) return { ok: true, bill: first.data as Bill, reviewColumns: true };
+  if (!isMissingReviewColumn(first.error.message))
+    return { ok: false, reason: first.error.message };
+  const legacy = { ...row };
+  for (const f of REVIEW_FIELDS) delete legacy[f];
+  const second = await upsert(legacy);
+  if (second.error) return { ok: false, reason: second.error.message };
+  return { ok: true, bill: second.data as Bill, reviewColumns: false };
+}
+
+/** True for the database error about a date-check column that doesn't exist yet. */
+export function isMissingReviewColumn(message: string): boolean {
+  return REVIEW_FIELDS.some((f) => message.includes(f)) && /column|schema cache/i.test(message);
 }
 
 /**
