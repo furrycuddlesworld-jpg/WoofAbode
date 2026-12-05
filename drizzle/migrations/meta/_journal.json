@@ -71,6 +71,20 @@
       "when": 1796376000000,
       "tag": "0009_client_bill_date_review",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796467153023,
+      "tag": "0010_client_bill_date_review_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796467176538,
+      "tag": "0011_client_bill_date_review_actions",
+      "breakpoints": true
     }
   ]
 }
