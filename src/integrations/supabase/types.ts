@@ -23,6 +23,7 @@ export type Database = {
           parent_id: string
           received_on: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -49,116 +50,33 @@ export type Database = {
           },
         ]
       }
-      bill_date_changes: {
-        Row: {
-          admin_note: string | null
-          bill_id: string
-          change: string
-          created_at: string
-          created_by: string | null
-          current_end: string | null
-          current_start: string | null
-          date: string | null
-          decided_at: string | null
-          dog_id: string
-          id: string
-          proposed_end: string | null
-          proposed_start: string | null
-          status: string
-          stay_id: string | null
-        }
-        Insert: {
-          admin_note?: string | null
-          bill_id: string
-          change: string
-          created_at?: string
-          created_by?: string | null
-          current_end?: string | null
-          current_start?: string | null
-          date?: string | null
-          decided_at?: string | null
-          dog_id: string
-          id?: string
-          proposed_end?: string | null
-          proposed_start?: string | null
-          status?: string
-          stay_id?: string | null
-        }
-        Update: {
-          admin_note?: string | null
-          bill_id?: string
-          change?: string
-          created_at?: string
-          created_by?: string | null
-          current_end?: string | null
-          current_start?: string | null
-          date?: string | null
-          decided_at?: string | null
-          dog_id?: string
-          id?: string
-          proposed_end?: string | null
-          proposed_start?: string | null
-          status?: string
-          stay_id?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "bill_date_changes_bill_id_fkey"
-            columns: ["bill_id"]
-            isOneToOne: false
-            referencedRelation: "bills"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "bill_date_changes_dog_id_fkey"
-            columns: ["dog_id"]
-            isOneToOne: false
-            referencedRelation: "dogs"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "bill_date_changes_stay_id_fkey"
-            columns: ["stay_id"]
-            isOneToOne: false
-            referencedRelation: "stays"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       bills: {
         Row: {
           advance_applied: number
           bill_number: number
-          client_note: string | null
-          client_reviewed_at: string | null
-          finalized_at: string | null
           generated_at: string
           has_estimate: boolean
           id: string
-          lines: Json
+          lines: NonNullable<Json>
           month: string
           paid: number
           parent_id: string
-          review_status: string
           sent_at: string | null
           status: Database["public"]["Enums"]["bill_status"]
           subtotal: number
           total: number
         }
+        ComputedFields: never
         Insert: {
           advance_applied?: number
           bill_number?: number
-          client_note?: string | null
-          client_reviewed_at?: string | null
-          finalized_at?: string | null
           generated_at?: string
           has_estimate?: boolean
           id?: string
-          lines?: Json
+          lines?: NonNullable<Json>
           month: string
           paid?: number
           parent_id: string
-          review_status?: string
           sent_at?: string | null
           status?: Database["public"]["Enums"]["bill_status"]
           subtotal?: number
@@ -167,17 +85,13 @@ export type Database = {
         Update: {
           advance_applied?: number
           bill_number?: number
-          client_note?: string | null
-          client_reviewed_at?: string | null
-          finalized_at?: string | null
           generated_at?: string
           has_estimate?: boolean
           id?: string
-          lines?: Json
+          lines?: NonNullable<Json>
           month?: string
           paid?: number
           parent_id?: string
-          review_status?: string
           sent_at?: string | null
           status?: Database["public"]["Enums"]["bill_status"]
           subtotal?: number
@@ -206,6 +120,7 @@ export type Database = {
           start_date: string
           status: Database["public"]["Enums"]["request_status"]
         }
+        ComputedFields: never
         Insert: {
           admin_note?: string | null
           created_at?: string
@@ -251,6 +166,7 @@ export type Database = {
           rate_override: number | null
           status: Database["public"]["Enums"]["day_status"]
         }
+        ComputedFields: never
         Insert: {
           date: string
           dog_id: string
@@ -290,6 +206,7 @@ export type Database = {
           id: string
           month: string
         }
+        ComputedFields: never
         Insert: {
           added_manually?: boolean
           created_at?: string
@@ -325,6 +242,7 @@ export type Database = {
           rate: number
           service: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           dog_id: string
@@ -380,6 +298,7 @@ export type Database = {
           vet_phone: string | null
           weight_kg: number | null
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           allergies?: string | null
@@ -459,6 +378,7 @@ export type Database = {
           paid_on: string | null
           service: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           category?: string
@@ -498,6 +418,7 @@ export type Database = {
           next_due_date: string | null
           notes: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -542,6 +463,7 @@ export type Database = {
           title: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           created_at?: string
@@ -575,6 +497,7 @@ export type Database = {
           status: Database["public"]["Enums"]["payment_status"]
           upi_txn_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           bill_id: string
@@ -626,6 +549,7 @@ export type Database = {
           whatsapp: string | null
           whatsapp_opt_in: boolean
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           created_at?: string
@@ -670,6 +594,7 @@ export type Database = {
           night_rate: number | null
           same_day_rate: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           day_rate?: number | null
@@ -709,6 +634,7 @@ export type Database = {
           sent_at: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           channel: string
           days_before: number
@@ -749,6 +675,7 @@ export type Database = {
           upi_id: string | null
           upi_payee_name: string | null
         }
+        ComputedFields: never
         Insert: {
           business_address?: string | null
           business_name?: string
@@ -786,6 +713,7 @@ export type Database = {
           planned_start: string
           status: Database["public"]["Enums"]["stay_status"]
         }
+        ComputedFields: never
         Insert: {
           actual_end?: string | null
           actual_start?: string | null
@@ -834,6 +762,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -851,7 +780,6 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      bill_payable: { Args: { _bill_id: string }; Returns: boolean }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -859,14 +787,10 @@ export type Database = {
         }
         Returns: boolean
       }
-      is_admin: { Args: never; Returns: boolean }
-      is_approved: { Args: never; Returns: boolean }
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_approved: { Args: Record<PropertyKey, never>; Returns: boolean }
       owns_bill: { Args: { _bill_id: string }; Returns: boolean }
       owns_dog: { Args: { _dog_id: string }; Returns: boolean }
-      submit_bill_review: {
-        Args: { _bill_id: string; _changes?: Json; _note?: string }
-        Returns: string
-      }
     }
     Enums: {
       app_role: "admin" | "client" | "user"
