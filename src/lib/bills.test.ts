@@ -3,6 +3,8 @@ const mock = vi.hoisted(() => ({
   writes: 0,
   last: null as unknown,
   data: {} as Record<string, unknown>,
+  rows: [] as unknown[],
+  upsertErrors: [] as string[],
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
@@ -15,9 +17,12 @@ vi.mock("@/integrations/supabase/client", () => ({
           one = true;
           return query;
         };
+      let failWith: string | undefined;
       query["upsert"] = (row: unknown) => {
         mock.writes++;
         mock.last = row;
+        mock.rows.push(row);
+        failWith = mock.upsertErrors.shift();
         return query;
       };
       query["insert"] = () => {
@@ -25,11 +30,15 @@ vi.mock("@/integrations/supabase/client", () => ({
         return query;
       };
       query["then"] = (resolve: (value: unknown) => unknown) =>
-        Promise.resolve({
-          // A single saved row answers maybeSingle(); list queries of the same table see none.
-          data: one || Array.isArray(mock.data[table]) ? (mock.data[table] ?? []) : [],
-          error: null,
-        }).then(resolve);
+        Promise.resolve(
+          failWith
+            ? { data: null, error: { message: failWith } }
+            : {
+                // A single saved row answers maybeSingle(); list queries of the same table see none.
+                data: one || Array.isArray(mock.data[table]) ? (mock.data[table] ?? []) : [],
+                error: null,
+              },
+        ).then(resolve);
       return query;
     },
   },
@@ -38,6 +47,8 @@ import { generateBill } from "./bills";
 
 beforeEach(() => {
   mock.writes = 0;
+  mock.rows = [];
+  mock.upsertErrors = [];
   mock.data = {
     dogs: [{ id: "dog", name: "Miso" }],
     bills: null,
@@ -178,6 +189,37 @@ it("never changes a paid bill, even when finalizing", async () => {
   const res = await generateBill("parent", "2026-11", { finalize: true });
   expect(res.ok).toBe(false);
   expect(mock.writes).toBe(0);
+});
+it("still updates the charges when the date-check columns don't exist yet", async () => {
+  mock.data = {
+    ...withDayRate(),
+    bills: {
+      id: "b",
+      parent_id: "parent",
+      month: "2026-11",
+      status: "pending",
+      paid: 0,
+      lines: [],
+      total: 0,
+    },
+  };
+  mock.upsertErrors = ["Could not find the 'review_status' column of 'bills' in the schema cache"];
+  const res = await generateBill("parent", "2026-11");
+  expect(res.ok).toBe(true);
+  expect(mock.rows).toHaveLength(2);
+  const retried = mock.rows[1] as Record<string, unknown>;
+  expect(retried).not.toHaveProperty("review_status");
+  expect(retried["total"]).toBe(750);
+  if (res.ok) expect(res.warnings.join(" ")).toMatch(/0009_client_bill_date_review/);
+});
+it("reports other save errors instead of retrying", async () => {
+  mock.data = withDayRate();
+  mock.upsertErrors = ["permission denied for table bills"];
+  expect(await generateBill("parent", "2026-11")).toEqual({
+    ok: false,
+    reason: "permission denied for table bills",
+  });
+  expect(mock.rows).toHaveLength(1);
 });
 
 import { staysForBilling } from "./bills";
