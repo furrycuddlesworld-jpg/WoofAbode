@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { EmptyState, Field, Loading, Pill } from "@/components/app/Common";
+import { Watermark } from "@/components/app/Brand";
 import { ClientDateCheck, DateReviewPanel, ReviewStatusPill } from "@/components/app/DateReview";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -89,7 +90,8 @@ export function BillView({ billId }: { billId: string }) {
 
   return (
     <div className="space-y-5">
-      <div className="rounded-2xl border bg-card p-5 print:border-0 print:p-0">
+      <div className="relative isolate rounded-2xl border bg-card p-5 print:border-0 print:p-0">
+        <Watermark />
         <div className="flex flex-wrap items-start justify-between gap-3 border-b pb-4">
           <div>
             <div className="text-xl font-bold">{settings?.business_name ?? "WoofAbode"}</div>

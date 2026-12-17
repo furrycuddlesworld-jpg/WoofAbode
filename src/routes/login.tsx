@@ -4,6 +4,7 @@ import logo from "@/assets/woofabode-logo.png";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
+import { Watermark } from "@/components/app/Brand";
 import { Field } from "@/components/app/Common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,7 +65,8 @@ function LoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
-      <div className="w-full max-w-sm">
+      <Watermark fixed />
+      <div className="relative z-10 w-full max-w-sm">
         <div className="mb-6 text-center">
           <img src={logo} alt="WoofAbode" className="mx-auto mb-2 h-36 w-auto object-contain" />
           <h1 className="text-xl font-semibold">WoofAbode dog boarding</h1>
