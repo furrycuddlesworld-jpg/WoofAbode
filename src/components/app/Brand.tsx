@@ -29,7 +29,7 @@ export function Watermark({ fixed = false, className }: { fixed?: boolean; class
       <img
         src={fcwLogo}
         alt=""
-        className="aspect-square w-[min(70%,28rem)] object-contain opacity-[0.07] print:opacity-[0.09]"
+        className="aspect-square h-auto max-h-[90%] w-[min(70%,28rem)] object-contain opacity-[0.07] print:opacity-[0.09]"
       />
     </div>
   );
