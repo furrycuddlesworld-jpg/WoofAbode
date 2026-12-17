@@ -4,6 +4,7 @@ import { Bell, LogOut } from "lucide-react";
 import logo from "@/assets/woofabode-logo.png";
 import type { ReactNode } from "react";
 
+import { ParentBrandLogo, PARENT_BRAND, Watermark } from "@/components/app/Brand";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
@@ -54,9 +55,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-screen bg-background">
       <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur print:hidden">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
-          <Link to={isAdmin ? "/admin" : "/home"} className="flex items-center gap-2 font-bold">
-            <img src={logo} alt="WoofAbode logo" className="size-10 object-contain" />
+          <Link
+            to={isAdmin ? "/admin" : "/home"}
+            className="flex min-w-0 items-center gap-2 font-bold"
+            title={`WoofAbode by ${PARENT_BRAND}`}
+          >
+            <img src={logo} alt="WoofAbode logo" className="size-10 shrink-0 object-contain" />
             <span className="text-lg">WoofAbode</span>
+            <span aria-hidden="true" className="h-7 w-px shrink-0 bg-border" />
+            <ParentBrandLogo className="size-11 shrink-0" />
             {isAdmin ? (
               <span className="rounded-md bg-accent px-1.5 py-0.5 text-xs font-semibold">
                 Admin
@@ -107,7 +114,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           ))}
         </nav>
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-6 pb-16">{children}</main>
+      <Watermark fixed className="print:hidden" />
+      <main className="relative z-10 mx-auto max-w-5xl px-4 py-6 pb-16">{children}</main>
     </div>
   );
 }
