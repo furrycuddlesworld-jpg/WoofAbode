@@ -793,6 +793,7 @@ export type Database = {
           dog_id: string
           id: string
           imported: boolean
+          extra_charges: Json
           imported_amount: number | null
           imported_paid: boolean | null
           night_rate_override: number | null
@@ -810,6 +811,7 @@ export type Database = {
           dog_id: string
           id?: string
           imported?: boolean
+          extra_charges?: Json
           imported_amount?: number | null
           imported_paid?: boolean | null
           night_rate_override?: number | null
@@ -826,6 +828,7 @@ export type Database = {
           dog_id?: string
           id?: string
           imported?: boolean
+          extra_charges?: Json
           imported_amount?: number | null
           imported_paid?: boolean | null
           night_rate_override?: number | null

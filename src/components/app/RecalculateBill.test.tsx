@@ -124,8 +124,15 @@ it("lets the admin fix dates and amounts, previews the total, then regenerates",
     target: { value: "1800" },
   });
   expect(screen.getByText("₹3,600 on this bill")).toBeTruthy();
+
+  // Add an early entry charge.
+  fireEvent.click(screen.getAllByText(/Add extra charge/)[0]!);
+  fireEvent.change(screen.getByLabelText("Mustang extra charge amount"), {
+    target: { value: "500" },
+  });
+  expect(screen.getByText("₹4,100 on this bill")).toBeTruthy();
   expect(
-    screen.getByText("₹3,600", { selector: ".font-semibold > span.tabular-nums" }),
+    screen.getByText("₹4,100", { selector: ".font-semibold > span.tabular-nums" }),
   ).toBeTruthy();
 
   fireEvent.click(screen.getByText(/Make it the final bill now/));
@@ -138,6 +145,7 @@ it("lets the admin fix dates and amounts, previews the total, then regenerates",
         planned_end: "2026-12-22",
         night_rate_override: 1800,
         override_reason: "Changed on the bill",
+        extra_charges: [{ label: "Early entry", amount: 500 }],
       },
     ],
     ["stays", { status: "cancelled" }],

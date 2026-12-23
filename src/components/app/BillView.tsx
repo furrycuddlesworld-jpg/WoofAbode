@@ -117,7 +117,9 @@ export function BillView({ billId }: { billId: string }) {
               <div key={i} className="flex justify-between gap-3 py-1 text-sm">
                 <span>
                   {l.description}
-                  <span className="text-muted-foreground"> × {formatINR(l.rate)}</span>
+                  {l.kind === "extra" ? null : (
+                    <span className="text-muted-foreground"> × {formatINR(l.rate)}</span>
+                  )}
                   {l.special_rate ? (
                     <span className="ml-2 text-warning-foreground">special rate</span>
                   ) : null}

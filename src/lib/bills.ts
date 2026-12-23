@@ -5,6 +5,7 @@ import {
   billStatus,
   calculateBill,
   nextReviewStatus,
+  normalizeExtras,
   stayDates,
   stayNights,
   type Stay,
@@ -223,7 +224,8 @@ export function isMissingReviewColumn(message: string): boolean {
  */
 export function staysForBilling(rows: StayRow[]): Stay[] {
   const out: Stay[] = [];
-  for (const s of rows) {
+  for (const row of rows) {
+    const s = { ...row, extra_charges: normalizeExtras(row.extra_charges) };
     if (s.status === "cancelled") continue;
     if (!s.imported) {
       out.push({
