@@ -115,7 +115,14 @@ describe("stay edits", () => {
 
   it("flags bad dates", () => {
     expect(
-      stayEditError({ id: "s", start: "2026-12-05", end: "2026-12-04", rate: "", remove: false }),
+      stayEditError({
+        id: "s",
+        start: "2026-12-05",
+        end: "2026-12-04",
+        rate: "",
+        remove: false,
+        extras: [],
+      }),
     ).toMatch(/before/);
   });
 
@@ -154,5 +161,62 @@ describe("day boarding edits", () => {
     expect(edit!.rate).toBe("");
     const out = applyDayEdits(recs, [edit!]);
     expect(out.map((r) => r.rate_override)).toEqual([400, null]);
+  });
+});
+
+describe("extra charges", () => {
+  it("saves early entry / late exit on the stay and bills them as their own lines", () => {
+    const s = stay();
+    const edit = {
+      ...stayEditFrom(s),
+      extras: [
+        { label: "Early entry", amount: "500" },
+        { label: "", amount: "300" },
+        { label: "Blank", amount: "" },
+      ],
+    };
+    const patch = stayPatch(s, edit)!;
+    expect(patch.extra_charges).toEqual([
+      { label: "Early entry", amount: 500 },
+      { label: "Extra charge", amount: 300 },
+    ]);
+    const saved = applyStayEdit(s, edit);
+    expect(stayEditFrom(saved).extras).toEqual([
+      { label: "Early entry", amount: "500" },
+      { label: "Extra charge", amount: "300" },
+    ]);
+    expect(stayPatch(saved, stayEditFrom(saved))).toBeNull();
+
+    const bill = calculateBill({
+      month: "2026-12",
+      dogs: [{ id: "d1", name: "Mustang" }],
+      rates,
+      dayRecords: [],
+      stays: [saved],
+    });
+    expect(bill.lines.map((l) => [l.kind, l.description, l.amount])).toEqual([
+      ["night", "Home boarding 20 Dec 2026 to 23 Dec 2026: 3 nights (estimate)", 6000],
+      ["extra", "Early entry (stay 20 Dec 2026 to 23 Dec 2026)", 500],
+      ["extra", "Extra charge (stay 20 Dec 2026 to 23 Dec 2026)", 300],
+    ]);
+    expect(bill.total).toBe(6800);
+  });
+
+  it("bills extras in the month the stay ends", () => {
+    const s = stay({
+      planned_start: "2026-12-30",
+      planned_end: "2027-01-02",
+      extra_charges: [{ label: "Late exit", amount: 400 }],
+    });
+    const calc = (month: string) =>
+      calculateBill({ month, dogs: [{ id: "d1", name: "M" }], rates, dayRecords: [], stays: [s] });
+    expect(calc("2026-12").lines.some((l) => l.kind === "extra")).toBe(false);
+    expect(calc("2027-01").lines.filter((l) => l.kind === "extra")).toHaveLength(1);
+  });
+
+  it("rejects a non-positive amount", () => {
+    expect(
+      stayEditError({ ...stayEditFrom(stay()), extras: [{ label: "x", amount: "-5" }] }),
+    ).toMatch(/above 0/);
   });
 });

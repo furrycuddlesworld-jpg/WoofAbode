@@ -2,7 +2,7 @@
 // Pure functions: they turn the admin's edits into new stay / day-boarding rows, so the dialog
 // can preview the bill and then save exactly the rows it previewed.
 
-import { stayDates, stayNights } from "./billing";
+import { normalizeExtras, stayDates, stayNights } from "./billing";
 import { addDays, eachDate, firstDayOfMonth, lastDayOfMonth, monthOf } from "./dates";
 import type { DayBoarding, StayRow } from "./types";
 
@@ -15,6 +15,8 @@ export type StayEdit = {
   end: string;
   rate: string;
   remove: boolean;
+  /** Extra charges such as early entry or late exit. amount is as typed. */
+  extras: { label: string; amount: string }[];
 };
 
 /** One dog's day boarding in the bill month as edited. rate "" = normal rate. */
@@ -46,7 +48,17 @@ function currentRate(stay: StayRow): string {
 
 export function stayEditFrom(stay: StayRow): StayEdit {
   const { start, end } = stayDates(stay);
-  return { id: stay.id, start, end, rate: currentRate(stay), remove: false };
+  return {
+    id: stay.id,
+    start,
+    end,
+    rate: currentRate(stay),
+    remove: false,
+    extras: normalizeExtras(stay.extra_charges).map((e) => ({
+      label: e.label,
+      amount: String(e.amount),
+    })),
+  };
 }
 
 export type StayPatch = Partial<
@@ -60,6 +72,7 @@ export type StayPatch = Partial<
     | "night_rate_override"
     | "override_reason"
     | "imported_amount"
+    | "extra_charges"
   >
 >;
 
@@ -88,7 +101,20 @@ export function stayPatch(stay: StayRow, edit: StayEdit): StayPatch | null {
       if (rate == null) patch.override_reason = null;
     }
   }
+  const extras = extrasFromEdit(edit);
+  if (JSON.stringify(extras) !== JSON.stringify(normalizeExtras(stay.extra_charges))) {
+    patch.extra_charges = extras;
+  }
   return Object.keys(patch).length ? patch : null;
+}
+
+/** The extra charges to save; rows with no amount are dropped. */
+export function extrasFromEdit(edit: StayEdit) {
+  return normalizeExtras(
+    edit.extras
+      .filter((e) => e.amount.trim() !== "")
+      .map((e) => ({ label: e.label.trim() || "Extra charge", amount: Number(e.amount) })),
+  );
 }
 
 /** The stay row after the edit (for the preview). Removed stays come back as cancelled. */
@@ -103,6 +129,8 @@ export function stayEditError(edit: StayEdit): string | null {
   if (!edit.start || !edit.end) return "Fill in both dates.";
   if (edit.end < edit.start) return "The end date is before the start date.";
   if (edit.rate.trim() !== "" && !(Number(edit.rate) >= 0)) return "The rate must be a number.";
+  if (edit.extras.some((e) => e.amount.trim() !== "" && !(Number(e.amount) > 0)))
+    return "An extra charge must be an amount above 0.";
   return null;
 }
 

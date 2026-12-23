@@ -151,7 +151,13 @@ function EditForm({ bill, inputs, onSaved }: { bill: Bill; inputs: Inputs; onSav
         const patch = edit ? stayPatch(stay, edit) : null;
         if (!patch) continue;
         const { error } = await supabase.from("stays").update(patch).eq("id", stay.id);
-        if (error) return void toast.error(error.message);
+        if (error) {
+          return void toast.error(
+            error.message.includes("extra_charges")
+              ? "Extra charges aren't switched on in the database yet. Ask Lovable to run the migration 0012_stay_extra_charges.sql."
+              : error.message,
+          );
+        }
         otherMonths.push(...monthsOfStay(stay), ...monthsOfStay(applyStayEdit(stay, edit!)));
       }
 
@@ -264,6 +270,13 @@ function EditForm({ bill, inputs, onSaved }: { bill: Bill; inputs: Inputs; onSav
                     />
                   </Field>
                 </div>
+                {e.remove ? null : (
+                  <ExtraCharges
+                    dogName={dogName.get(stay.dog_id) ?? ""}
+                    extras={e.extras}
+                    onChange={(extras) => updateStay(stay.id, { extras })}
+                  />
+                )}
                 <label className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Checkbox
                     checked={e.remove}
@@ -334,6 +347,75 @@ function EditForm({ bill, inputs, onSaved }: { bill: Bill; inputs: Inputs; onSav
 
       <Button className="w-full" disabled={busy || errors.length > 0} onClick={save}>
         {busy ? "Saving…" : "Save and recalculate"}
+      </Button>
+    </div>
+  );
+}
+
+const EXTRA_SUGGESTIONS = ["Early entry", "Late exit"];
+
+function ExtraCharges({
+  dogName,
+  extras,
+  onChange,
+}: {
+  dogName: string;
+  extras: StayEdit["extras"];
+  onChange: (extras: StayEdit["extras"]) => void;
+}) {
+  const set = (i: number, patch: Partial<StayEdit["extras"][number]>) =>
+    onChange(extras.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  return (
+    <div className="space-y-2">
+      {extras.map((x, i) => (
+        <div key={i} className="grid grid-cols-[1fr_7rem_auto] items-end gap-2">
+          <Field label={i === 0 ? "Extra charge for" : ""}>
+            <Input
+              aria-label={`${dogName} extra charge for`}
+              list="extra-charge-suggestions"
+              placeholder="e.g. Early entry"
+              value={x.label}
+              onChange={(ev) => set(i, { label: ev.target.value })}
+            />
+          </Field>
+          <Field label={i === 0 ? "Amount (₹)" : ""}>
+            <Input
+              type="number"
+              min="1"
+              step="0.01"
+              aria-label={`${dogName} extra charge amount`}
+              value={x.amount}
+              onChange={(ev) => set(i, { amount: ev.target.value })}
+            />
+          </Field>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Remove extra charge"
+            onClick={() => onChange(extras.filter((_, j) => j !== i))}
+          >
+            <X className="size-4" />
+          </Button>
+        </div>
+      ))}
+      <datalist id="extra-charge-suggestions">
+        {EXTRA_SUGGESTIONS.map((s) => (
+          <option key={s} value={s} />
+        ))}
+      </datalist>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() =>
+          onChange([
+            ...extras,
+            { label: extras.length === 0 ? "Early entry" : "Late exit", amount: "" },
+          ])
+        }
+      >
+        <Plus className="size-4" /> Add extra charge (early entry, late exit…)
       </Button>
     </div>
   );

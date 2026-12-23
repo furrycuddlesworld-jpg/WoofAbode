@@ -5,6 +5,7 @@
 // - Home boarding: each night is billed in the month it falls in (the night of 31 Oct is October).
 //   Nights use the actual start/end dates when recorded, otherwise the tentative dates.
 // - A stay that starts and ends on the same day is one same-day charge.
+// - Extra charges on a stay (early entry, late exit...) are billed in the month the stay ends.
 // - Advances are taken off the total. No GST.
 
 import { addDays, eachDate, formatDate, monthOf, toISTDate } from "./dates";
@@ -38,12 +39,27 @@ export type Stay = {
   night_rate_override: number | null;
   /** Imported from the spreadsheet: night_rate_override then carries the spreadsheet price, not a special rate. */
   imported?: boolean;
+  /** Extra charges such as early entry or late exit, billed in the month the stay ends. */
+  extra_charges?: ExtraCharge[] | null;
 };
+
+export type ExtraCharge = { label: string; amount: number };
+
+/** Extra charges as saved in the database (jsonb), cleaned up. */
+export function normalizeExtras(value: unknown): ExtraCharge[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((e) => ({
+      label: String((e as ExtraCharge | null)?.label ?? "").trim(),
+      amount: Number((e as ExtraCharge | null)?.amount),
+    }))
+    .filter((e) => Number.isFinite(e.amount) && e.amount !== 0);
+}
 
 export type BillLine = {
   dog_id: string;
   dog_name: string;
-  kind: "day" | "night" | "same_day";
+  kind: "day" | "night" | "same_day" | "extra";
   description: string;
   quantity: number;
   rate: number;
@@ -182,6 +198,7 @@ export function calculateBill(input: {
   }
 
   // Home boarding
+  const extraLines: BillLine[] = [];
   const activeStays = stays
     .filter((s) => s.status !== "cancelled" && dogName.has(s.dog_id))
     .sort((a, b) => stayDates(a).start.localeCompare(stayDates(b).start));
@@ -193,6 +210,21 @@ export function calculateBill(input: {
       continue;
     }
     const base = { dog_id: stay.dog_id, dog_name: name, estimate, stay_id: stay.id };
+    if (inPeriod(end)) {
+      for (const extra of normalizeExtras(stay.extra_charges)) {
+        const amount = Number(extra.amount);
+        if (!amount) continue;
+        extraLines.push({
+          ...base,
+          estimate: false,
+          kind: "extra",
+          description: `${extra.label || "Extra charge"} (stay ${formatDate(start)} to ${formatDate(end)})`,
+          quantity: 1,
+          rate: amount,
+          amount,
+        });
+      }
+    }
     if (start === end) {
       if (!inPeriod(start)) continue;
       const rate = stay.night_rate_override ?? rateOn(rates, stay.dog_id, start, "same_day_rate");
@@ -237,6 +269,7 @@ export function calculateBill(input: {
     }
   }
 
+  lines.push(...extraLines);
   const subtotal = lines.reduce((sum, l) => sum + l.amount, 0);
   const advance_applied = Math.min(Math.max(0, input.advanceAvailable ?? 0), subtotal);
   return {
