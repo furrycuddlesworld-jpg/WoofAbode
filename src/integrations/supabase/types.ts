@@ -791,6 +791,7 @@ export type Database = {
           actual_start: string | null
           created_at: string
           dog_id: string
+          extra_charges: NonNullable<Json>
           id: string
           imported: boolean
           imported_amount: number | null
@@ -808,6 +809,7 @@ export type Database = {
           actual_start?: string | null
           created_at?: string
           dog_id: string
+          extra_charges?: NonNullable<Json>
           id?: string
           imported?: boolean
           imported_amount?: number | null
@@ -824,6 +826,7 @@ export type Database = {
           actual_start?: string | null
           created_at?: string
           dog_id?: string
+          extra_charges?: NonNullable<Json>
           id?: string
           imported?: boolean
           imported_amount?: number | null

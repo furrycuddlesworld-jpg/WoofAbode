@@ -72,9 +72,10 @@ export type StayPatch = Partial<
     | "night_rate_override"
     | "override_reason"
     | "imported_amount"
-    | "extra_charges"
   >
->;
+> & {
+  extra_charges?: NonNullable<StayRow["extra_charges"]>;
+};
 
 /** Database fields to change for this edit, or null when nothing changed. */
 export function stayPatch(stay: StayRow, edit: StayEdit): StayPatch | null {
