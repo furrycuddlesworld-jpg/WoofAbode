@@ -34,7 +34,6 @@ export async function generateBill(
   if (dogsErr) return { ok: false, reason: dogsErr.message };
   const dogs = (dogsData ?? []) as Pick<Dog, "id" | "name">[];
   if (dogs.length === 0) return { ok: false, reason: "This parent has no dogs." };
-  const dogIds = dogs.map((d) => d.id);
 
   const { data: existingData } = await supabase
     .from("bills")
@@ -50,52 +49,9 @@ export async function generateBill(
     };
   }
 
-  const [ratesRes, daysRes, staysRes, advRes, otherBillsRes] = await Promise.all([
-    Promise.all([
-      supabase.from("dog_rates").select("*").in("dog_id", dogIds),
-      supabase.from("rates").select("*").in("dog_id", dogIds),
-    ]).then(([history, legacy]) => ({
-      data: pricingRows((history.data ?? []) as DogRate[], (legacy.data ?? []) as Rate[]),
-      error: history.error ?? legacy.error,
-    })),
-    supabase
-      .from("day_boarding")
-      .select("*")
-      .in("dog_id", dogIds)
-      .eq("imported", false)
-      .gte("date", firstDayOfMonth(month))
-      .lte("date", lastDayOfMonth(month)),
-    supabase.from("stays").select("*").in("dog_id", dogIds).neq("status", "cancelled"),
-    supabase.from("advances").select("amount").eq("parent_id", parentId),
-    supabase
-      .from("bills")
-      .select("id, advance_applied")
-      .eq("parent_id", parentId)
-      .neq("month", month),
-  ]);
-  const firstError =
-    ratesRes.error ?? daysRes.error ?? staysRes.error ?? advRes.error ?? otherBillsRes.error;
-  if (firstError) return { ok: false, reason: firstError.message };
-
-  // Advance still available = all advances received minus what other bills have already used.
-  const received = ((advRes.data ?? []) as Pick<Advance, "amount">[]).reduce(
-    (s, a) => s + Number(a.amount),
-    0,
-  );
-  const usedElsewhere = ((otherBillsRes.data ?? []) as Pick<Bill, "advance_applied">[]).reduce(
-    (s, b) => s + Number(b.advance_applied),
-    0,
-  );
-  const advanceAvailable = Math.max(0, received - usedElsewhere);
-
-  const calc = calculateBill({
-    month,
-    dogs,
-    rates: ((ratesRes.data ?? []) as Rate[]).map(numericRate),
-    dayRecords: (daysRes.data ?? []) as DayBoarding[],
-    stays: staysForBilling((staysRes.data ?? []) as StayRow[]),
-    advanceAvailable,
-  });
+  const inputs = await loadBillInputs(parentId, month, dogs);
+  if (!inputs.ok) return inputs;
+  const calc = billFromInputs(month, inputs);
 
   if (calc.missingRateDogs.length)
     return {
@@ -150,6 +106,83 @@ export async function generateBill(
   }
 
   return { ok: true, bill, warnings: calc.warnings };
+}
+
+export type BillInputs = {
+  dogs: Pick<Dog, "id" | "name">[];
+  rates: Rate[];
+  dayRecords: DayBoarding[];
+  /** Raw stay rows, before staysForBilling. */
+  stays: StayRow[];
+  advanceAvailable: number;
+};
+
+/** Everything a bill for this parent and month is calculated from. */
+export async function loadBillInputs(
+  parentId: string,
+  month: string,
+  dogs: Pick<Dog, "id" | "name">[],
+): Promise<({ ok: true } & BillInputs) | { ok: false; reason: string }> {
+  const dogIds = dogs.map((d) => d.id);
+  const [ratesRes, daysRes, staysRes, advRes, otherBillsRes] = await Promise.all([
+    Promise.all([
+      supabase.from("dog_rates").select("*").in("dog_id", dogIds),
+      supabase.from("rates").select("*").in("dog_id", dogIds),
+    ]).then(([history, legacy]) => ({
+      data: pricingRows((history.data ?? []) as DogRate[], (legacy.data ?? []) as Rate[]),
+      error: history.error ?? legacy.error,
+    })),
+    supabase
+      .from("day_boarding")
+      .select("*")
+      .in("dog_id", dogIds)
+      .eq("imported", false)
+      .gte("date", firstDayOfMonth(month))
+      .lte("date", lastDayOfMonth(month)),
+    supabase.from("stays").select("*").in("dog_id", dogIds).neq("status", "cancelled"),
+    supabase.from("advances").select("amount").eq("parent_id", parentId),
+    supabase
+      .from("bills")
+      .select("id, advance_applied")
+      .eq("parent_id", parentId)
+      .neq("month", month),
+  ]);
+  const firstError =
+    ratesRes.error ?? daysRes.error ?? staysRes.error ?? advRes.error ?? otherBillsRes.error;
+  if (firstError) return { ok: false, reason: firstError.message };
+
+  // Advance still available = all advances received minus what other bills have already used.
+  const received = ((advRes.data ?? []) as Pick<Advance, "amount">[]).reduce(
+    (s, a) => s + Number(a.amount),
+    0,
+  );
+  const usedElsewhere = ((otherBillsRes.data ?? []) as Pick<Bill, "advance_applied">[]).reduce(
+    (s, b) => s + Number(b.advance_applied),
+    0,
+  );
+  return {
+    ok: true,
+    dogs,
+    rates: ((ratesRes.data ?? []) as Rate[]).map(numericRate),
+    dayRecords: (daysRes.data ?? []) as DayBoarding[],
+    stays: (staysRes.data ?? []) as StayRow[],
+    advanceAvailable: Math.max(0, received - usedElsewhere),
+  };
+}
+
+/** The bill these inputs give. Used to save the bill and to preview edits before saving. */
+export function billFromInputs(month: string, inputs: BillInputs) {
+  return calculateBill({
+    month,
+    dogs: inputs.dogs,
+    rates: inputs.rates,
+    dayRecords: inputs.dayRecords.map((d) => ({
+      ...d,
+      rate_override: d.rate_override == null ? null : Number(d.rate_override),
+    })),
+    stays: staysForBilling(inputs.stays),
+    advanceAvailable: inputs.advanceAvailable,
+  });
 }
 
 const REVIEW_FIELDS = ["review_status", "finalized_at"] as const;
