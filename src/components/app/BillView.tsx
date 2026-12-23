@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { EmptyState, Field, Loading, Pill } from "@/components/app/Common";
 import { ClientDateCheck, DateReviewPanel, ReviewStatusPill } from "@/components/app/DateReview";
+import { RecalculateBill } from "@/components/app/RecalculateBill";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -18,7 +19,6 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { upiLink } from "@/lib/billing";
-import { generateBill } from "@/lib/bills";
 import { formatDate, formatINR, formatMonth, todayIST } from "@/lib/dates";
 import { useSettings } from "@/lib/queries";
 import type { Bill, BillStatus, Payment, Profile } from "@/lib/types";
@@ -63,6 +63,7 @@ export function BillView({ billId }: { billId: string }) {
   const { data, isLoading } = useBill(billId);
   const { data: settings } = useSettings();
   const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
 
   if (isLoading) return <Loading />;
   if (!data) return <EmptyState title="Bill not found" />;
@@ -78,14 +79,6 @@ export function BillView({ billId }: { billId: string }) {
   };
   const review = bill.review_status ?? "final";
   const payable = review === "final";
-
-  async function regenerate() {
-    const res = await generateBill(bill.parent_id, bill.month);
-    if (!res.ok) return void toast.error(res.reason);
-    res.warnings.forEach((w) => toast.warning(w));
-    toast.success("Bill recalculated");
-    refresh();
-  }
 
   return (
     <div className="space-y-5">
@@ -193,11 +186,23 @@ export function BillView({ billId }: { billId: string }) {
           <Printer className="size-4" /> Print / save as PDF
         </Button>
         {isAdmin && bill.status !== "paid" ? (
-          <Button variant="outline" onClick={regenerate}>
+          <Button variant="outline" onClick={() => setEditing(true)}>
             <RefreshCw className="size-4" /> Recalculate
           </Button>
         ) : null}
       </div>
+      {isAdmin && bill.status !== "paid" ? (
+        <RecalculateBill
+          bill={bill}
+          open={editing}
+          onOpenChange={setEditing}
+          onDone={() => {
+            refresh();
+            queryClient.invalidateQueries({ queryKey: ["stays"] });
+            queryClient.invalidateQueries({ queryKey: ["admin-day"] });
+          }}
+        />
+      ) : null}
 
       {!isAdmin && bill.status !== "paid" && review === "awaiting_client" ? (
         <ClientDateCheck bill={bill} onDone={refresh} />
