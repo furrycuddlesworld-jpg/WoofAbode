@@ -18,7 +18,9 @@ vi.mock("@/integrations/supabase/client", () => ({
           return query;
         };
       let failWith: string | undefined;
+      let written: unknown;
       query["upsert"] = (row: unknown) => {
+        written = row;
         mock.writes++;
         mock.last = row;
         mock.rows.push(row);
@@ -35,7 +37,11 @@ vi.mock("@/integrations/supabase/client", () => ({
             ? { data: null, error: { message: failWith } }
             : {
                 // A single saved row answers maybeSingle(); list queries of the same table see none.
-                data: one || Array.isArray(mock.data[table]) ? (mock.data[table] ?? []) : [],
+                data: one
+                  ? (written ?? mock.data[table] ?? null)
+                  : Array.isArray(mock.data[table])
+                    ? mock.data[table]
+                    : [],
                 error: null,
               },
         ).then(resolve);
@@ -146,11 +152,22 @@ const withDayRate = () => ({
     },
   ],
 });
-it("sends a new bill to the client to check the dates before it can be paid", async () => {
+it("makes a new bill as a draft that only the admin sees", async () => {
   mock.data = withDayRate();
   const res = await generateBill("parent", "2026-11");
   expect(res.ok).toBe(true);
+  expect((mock.last as { review_status: string }).review_status).toBe("draft");
+  expect(mock.writes).toBe(1); // no notification to the client
+});
+it("sends a new bill to the client as before when the database doesn't know drafts yet", async () => {
+  mock.data = withDayRate();
+  mock.upsertErrors = [
+    'new row for relation "bills" violates check constraint "bills_review_status_check"',
+  ];
+  const res = await generateBill("parent", "2026-11");
+  expect(res.ok).toBe(true);
   expect((mock.last as { review_status: string }).review_status).toBe("awaiting_client");
+  if (res.ok) expect(res.warnings.join(" ")).toMatch(/0014_bill_drafts/);
 });
 it("makes the bill final when the admin finalizes it", async () => {
   mock.data = {

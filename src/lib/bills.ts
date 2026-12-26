@@ -89,21 +89,19 @@ export async function generateBill(
   const saved = await saveBill(row);
   if (!saved.ok) return saved;
   const bill = saved.bill;
+  if (saved.draftMissing) {
+    calc.warnings.push(
+      "Draft bills aren't switched on in the database yet, so this bill went straight to the client. Ask Lovable to run the migration 0014_bill_drafts.sql.",
+    );
+  }
   if (!saved.reviewColumns) {
     calc.warnings.push(
       "The date check isn't switched on in the database yet. Ask Lovable to run the migration 0009_client_bill_date_review.sql.",
     );
   }
 
-  if (!existing || reopened) {
-    await supabase.from("notifications").insert({
-      user_id: parentId,
-      title: existing
-        ? `Your ${formatMonth(month)} bill was updated: please check the dates`
-        : `Your bill for ${formatMonth(month)} is ready: please check the dates`,
-      body: `Total: ₹${Math.round(calc.total).toLocaleString("en-IN")}. Confirm the boarding dates or ask for changes, then pay.`,
-      link: `/bills/${bill.id}`,
-    });
+  if (bill.review_status === "awaiting_client" && reopened) {
+    await notifyDateCheck(bill, true);
   }
 
   return { ok: true, bill, warnings: calc.warnings };
@@ -194,14 +192,29 @@ const REVIEW_FIELDS = ["review_status", "finalized_at"] as const;
  */
 async function saveBill(
   row: Record<string, unknown>,
-): Promise<{ ok: true; bill: Bill; reviewColumns: boolean } | { ok: false; reason: string }> {
+): Promise<
+  | { ok: true; bill: Bill; reviewColumns: boolean; draftMissing?: boolean }
+  | { ok: false; reason: string }
+> {
   const upsert = (r: Record<string, unknown>) =>
     supabase
       .from("bills")
       .upsert(r as never, { onConflict: "parent_id,month" })
       .select("*")
       .single();
-  const first = await upsert(row);
+  let first = await upsert(row);
+  if (
+    first.error &&
+    row["review_status"] === "draft" &&
+    isMissingDraftStatus(first.error.message)
+  ) {
+    // Migration 0014 not run yet: the database doesn't know drafts, so fall back to the old flow.
+    first = await upsert({ ...row, review_status: "awaiting_client" });
+    if (!first.error) {
+      await notifyDateCheck(first.data as Bill, false);
+      return { ok: true, bill: first.data as Bill, reviewColumns: true, draftMissing: true };
+    }
+  }
   if (!first.error) return { ok: true, bill: first.data as Bill, reviewColumns: true };
   if (!isMissingReviewColumn(first.error.message))
     return { ok: false, reason: first.error.message };
@@ -210,6 +223,63 @@ async function saveBill(
   const second = await upsert(legacy);
   if (second.error) return { ok: false, reason: second.error.message };
   return { ok: true, bill: second.data as Bill, reviewColumns: false };
+}
+
+/** True when the database rejects "draft" because migration 0014 hasn't run. */
+export function isMissingDraftStatus(message: string): boolean {
+  return /review_status/i.test(message) && /check/i.test(message);
+}
+
+/** Tells the client their bill is ready for them to check the dates. */
+async function notifyDateCheck(bill: Bill, updated: boolean) {
+  await supabase.from("notifications").insert({
+    user_id: bill.parent_id,
+    title: updated
+      ? `Your ${formatMonth(bill.month)} bill was updated: please check the dates`
+      : `Your bill for ${formatMonth(bill.month)} is ready: please check the dates`,
+    body: `Total: ₹${Math.round(Number(bill.total)).toLocaleString("en-IN")}. Confirm the boarding dates or ask for changes, then pay.`,
+    link: `/bills/${bill.id}`,
+  });
+}
+
+/** Admin sends a draft bill to the client to check the dates. */
+export async function sendBillToClient(
+  bill: Bill,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const { data, error } = await supabase
+    .from("bills")
+    .update({ review_status: "awaiting_client", finalized_at: null })
+    .eq("id", bill.id)
+    .eq("review_status", "draft")
+    .select("*")
+    .maybeSingle();
+  if (error) return { ok: false, reason: error.message };
+  if (!data) return { ok: false, reason: "This bill isn't a draft any more. Refresh the page." };
+  await notifyDateCheck(data as Bill, false);
+  return { ok: true };
+}
+
+/** Admin takes a bill back to edit it before the client has answered. */
+export async function takeBillBack(
+  bill: Bill,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const { data, error } = await supabase
+    .from("bills")
+    .update({ review_status: "draft" })
+    .eq("id", bill.id)
+    .eq("review_status", "awaiting_client")
+    .select("id")
+    .maybeSingle();
+  if (error) {
+    return {
+      ok: false,
+      reason: isMissingDraftStatus(error.message)
+        ? "Draft bills aren't switched on in the database yet. Ask Lovable to run the migration 0014_bill_drafts.sql."
+        : error.message,
+    };
+  }
+  if (!data) return { ok: false, reason: "The client has already answered. Refresh the page." };
+  return { ok: true };
 }
 
 /** True for the database error about a date-check column that doesn't exist yet. */

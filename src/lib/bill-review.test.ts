@@ -39,8 +39,13 @@ describe("nextReviewStatus", () => {
   const lines = [day("a", ["2026-11-03"])];
   const final = { review_status: "final" as const, paid: 0, lines, total: 600 };
 
-  it("sends a new bill to the client to check", () => {
-    expect(nextReviewStatus(null, { lines, total: 600 })).toBe("awaiting_client");
+  it("keeps a new bill as a draft for the admin", () => {
+    expect(nextReviewStatus(null, { lines, total: 600 })).toBe("draft");
+  });
+  it("keeps a draft a draft when recalculated", () => {
+    expect(nextReviewStatus({ ...final, review_status: "draft" }, { lines: [], total: 0 })).toBe(
+      "draft",
+    );
   });
   it("finalize always makes it final", () => {
     expect(

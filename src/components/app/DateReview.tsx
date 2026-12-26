@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
+import { sendBillToClient, takeBillBack } from "@/lib/bills";
 import {
   billedDays,
   billedStayIds,
@@ -28,6 +29,7 @@ const REVIEW_LABEL: Record<
   ReviewStatus,
   { client: string; admin: string; tone: "amber" | "brown" }
 > = {
+  draft: { client: "Draft", admin: "Draft, not sent", tone: "amber" },
   awaiting_client: { client: "Check dates", admin: "Waiting for client", tone: "amber" },
   changes_requested: { client: "Changes sent", admin: "Changes to review", tone: "brown" },
   final: { client: "Final", admin: "Final", tone: "brown" },
@@ -389,7 +391,7 @@ export function DateReviewPanel({
     "Dog";
   const pending = changes.filter((c) => c.status === "pending");
 
-  if (!isAdmin && status === "awaiting_client") return null;
+  if (!isAdmin && (status === "awaiting_client" || status === "draft")) return null;
   if (status === "final" && changes.length === 0 && !bill.client_note) {
     if (!isAdmin || !bill.finalized_at) return null;
     return (
@@ -410,11 +412,48 @@ export function DateReviewPanel({
     onDone();
   }
 
+  async function send() {
+    setBusy(true);
+    const res = await sendBillToClient(bill);
+    setBusy(false);
+    if (!res.ok) return void toast.error(res.reason);
+    toast.success("Sent to the client to check the dates");
+    onDone();
+  }
+
+  async function takeBack() {
+    setBusy(true);
+    const res = await takeBillBack(bill);
+    setBusy(false);
+    if (!res.ok) return void toast.error(res.reason);
+    toast.success("Bill taken back. The client can't see it until you send it again.");
+    onDone();
+  }
+
   return (
     <div className="space-y-3 rounded-2xl border bg-card p-5 print:hidden">
       <h3 className="flex items-center gap-2 font-semibold">
         <CalendarCheck className="size-5" /> Date check
       </h3>
+
+      {isAdmin && status === "draft" ? (
+        <div className="space-y-3 text-sm">
+          <p className="text-muted-foreground">
+            Draft: the client can't see this bill yet. Check it and use Edit bill to fix anything,
+            then send it to the client to check the dates.
+          </p>
+          {bill.status !== "paid" ? (
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" disabled={busy} onClick={send}>
+                Send to client to check dates
+              </Button>
+              <Button size="sm" variant="outline" disabled={busy} onClick={finalize}>
+                Make final without a date check
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {isAdmin && status === "awaiting_client" ? (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -422,9 +461,14 @@ export function DateReviewPanel({
             Waiting for the client to confirm the dates. They can't pay until the bill is final.
           </span>
           {bill.status !== "paid" ? (
-            <Button size="sm" variant="outline" disabled={busy} onClick={finalize}>
-              Make final without waiting
-            </Button>
+            <span className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" disabled={busy} onClick={takeBack}>
+                Take back to edit
+              </Button>
+              <Button size="sm" variant="outline" disabled={busy} onClick={finalize}>
+                Make final without waiting
+              </Button>
+            </span>
           ) : null}
         </div>
       ) : null}

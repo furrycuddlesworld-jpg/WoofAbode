@@ -133,7 +133,12 @@ async function sendReminders(today: string) {
 }
 
 async function sendNewBills() {
-  const { data: bills } = await supabase.from("bills").select("*").is("sent_at", null);
+  // Draft bills stay with the admin; they're sent once the admin sends them to the client.
+  const { data: bills } = await supabase
+    .from("bills")
+    .select("*")
+    .is("sent_at", null)
+    .neq("review_status", "draft");
   let sent = 0;
   for (const b of bills ?? []) {
     if (Number(b.total) <= 0) {

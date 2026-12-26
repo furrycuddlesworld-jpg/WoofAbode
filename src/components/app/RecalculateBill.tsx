@@ -77,7 +77,7 @@ export function RecalculateBill({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Check dates and amounts</DialogTitle>
+          <DialogTitle>Edit bill</DialogTitle>
           <DialogDescription>
             Correct anything that's wrong for {formatMonth(bill.month)}, then recalculate. Leave a
             rate empty to use the dog's normal rate.

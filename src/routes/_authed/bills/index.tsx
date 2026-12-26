@@ -17,7 +17,9 @@ export const Route = createFileRoute("/_authed/bills/")({
 
 function BillsPage() {
   const { session, isApproved } = useAuth();
-  const { data: bills = [], isLoading } = useBills(session?.user.id);
+  const { data: allBills = [], isLoading } = useBills(session?.user.id);
+  // Draft bills are the admin's until sent (the database hides them from clients too).
+  const bills = allBills.filter((b) => b.review_status !== "draft");
   return (
     <>
       <PageHeader title="Bills" subtitle="Your monthly bills and receipts" />
