@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Printer, RefreshCw, Smartphone } from "lucide-react";
+import { Pencil, Printer, Smartphone } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -78,6 +78,7 @@ export function BillView({ billId }: { billId: string }) {
     queryClient.invalidateQueries({ queryKey: ["bill-review", billId] });
   };
   const review = bill.review_status ?? "final";
+  if (!isAdmin && review === "draft") return <EmptyState title="This bill isn't ready yet" />;
   const payable = review === "final";
 
   return (
@@ -189,7 +190,7 @@ export function BillView({ billId }: { billId: string }) {
         </Button>
         {isAdmin && bill.status !== "paid" ? (
           <Button variant="outline" onClick={() => setEditing(true)}>
-            <RefreshCw className="size-4" /> Recalculate
+            <Pencil className="size-4" /> Edit bill
           </Button>
         ) : null}
       </div>

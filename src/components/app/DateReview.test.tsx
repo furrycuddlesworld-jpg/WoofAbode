@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
-const calls = vi.hoisted(() => ({ rpc: [] as unknown[] }));
+const calls = vi.hoisted(() => ({ rpc: [] as unknown[], sent: [] as unknown[] }));
 const data: Record<string, unknown[]> = {
   dogs: [{ id: "d1", name: "Churro" }],
   stays: [
@@ -33,6 +33,13 @@ vi.mock("@/integrations/supabase/client", () => ({
       calls.rpc.push([name, args]);
       return Promise.resolve({ data: "changes_requested", error: null });
     },
+  },
+}));
+vi.mock("@/lib/bills", async (orig) => ({
+  ...(await orig<typeof import("@/lib/bills")>()),
+  sendBillToClient: async (b: { id: string }) => {
+    calls.sent.push(b.id);
+    return { ok: true };
   },
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
@@ -146,4 +153,22 @@ it("makes the admin decide every change before the final bill", async () => {
   expect(
     (screen.getByRole("button", { name: "Make final bill" }) as HTMLButtonElement).disabled,
   ).toBe(true);
+});
+
+it("keeps a draft with the admin until they send it to the client", async () => {
+  data["bill_date_changes"] = [];
+  const draft = { ...bill, review_status: "draft" as const };
+  const onDone = vi.fn();
+  const { container, unmount } = wrap(
+    <DateReviewPanel bill={draft} isAdmin={false} onDone={onDone} />,
+  );
+  await new Promise((r) => setTimeout(r, 0));
+  expect(container.textContent).toBe("");
+  unmount();
+
+  wrap(<DateReviewPanel bill={draft} isAdmin onDone={onDone} />);
+  await screen.findByText(/the client can't see this bill yet/);
+  fireEvent.click(screen.getByRole("button", { name: "Send to client to check dates" }));
+  await waitFor(() => expect(onDone).toHaveBeenCalled());
+  expect(calls.sent).toEqual(["b1"]);
 });

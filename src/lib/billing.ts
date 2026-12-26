@@ -283,12 +283,13 @@ export function calculateBill(input: {
   };
 }
 
-export type ReviewStatus = "awaiting_client" | "changes_requested" | "final";
+export type ReviewStatus = "draft" | "awaiting_client" | "changes_requested" | "final";
 
 /**
  * Review status to save when a bill is recalculated.
  * - Making the bill final (finalize) always gives "final".
- * - A new bill waits for the client to check the dates.
+ * - A new bill is a draft: only the admin sees it until they send it to the client.
+ * - A draft stays a draft, however often it is recalculated.
  * - While the admin is working through the client's changes it stays "changes_requested".
  * - A final bill that is partly paid, or whose charges did not change, stays final.
  * - A final bill whose charges changed goes back to the client to check again.
@@ -304,7 +305,7 @@ export function nextReviewStatus(
   finalize = false,
 ): ReviewStatus {
   if (finalize) return "final";
-  if (!existing) return "awaiting_client";
+  if (!existing) return "draft";
   const current = existing.review_status ?? "final";
   if (current !== "final") return current;
   if (Number(existing.paid) > 0) return "final";

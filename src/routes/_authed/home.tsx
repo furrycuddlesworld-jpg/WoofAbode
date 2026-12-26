@@ -57,7 +57,9 @@ function HomePage() {
   const { data: stays = [] } = useStays(isApproved ? ids : []);
   const { data: rates = [] } = useRates(isApproved ? ids : []);
   const { data: health = [] } = useHealth(ids);
-  const { data: bills = [] } = useBills(isApproved ? session?.user.id : undefined);
+  const { data: allBills = [] } = useBills(isApproved ? session?.user.id : undefined);
+  // Draft bills are the admin's until sent (the database hides them from clients too).
+  const bills = allBills.filter((b) => b.review_status !== "draft");
 
   if (isLoading || !dogs) return <Loading />;
   const dogName = (id: string) => dogs.find((d) => d.id === id)?.name ?? "";
